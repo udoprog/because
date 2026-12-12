@@ -1,8 +1,7 @@
 use proc_macro2::{Span, TokenStream};
 use quote::{quote, quote_spanned};
 use syn::ext::IdentExt;
-use syn::spanned::Spanned;
-use syn::{Data, DeriveInput, Error, Field, Fields, Ident, Result};
+use syn::{Data, DeriveInput, Error, Field, Fields, Ident, Meta, Result};
 
 pub(super) fn expand(input: DeriveInput) -> Result<TokenStream> {
     let ident = &input.ident;
@@ -154,11 +153,16 @@ fn find<'a>(fields: &[&'a Field], name: &str) -> Result<Option<(&'a Ident, &'a s
                 continue;
             }
 
-            attr.meta.require_path_only()?;
+            if !matches!(attr.meta, Meta::Path(..)) {
+                return Err(Error::new_spanned(
+                    attr,
+                    format!("#[{name}] doesn't take arguments on a field"),
+                ));
+            }
 
             if marked.replace(*field).is_some() {
-                return Err(Error::new(
-                    attr.span(),
+                return Err(Error::new_spanned(
+                    attr,
                     format!("only one #[{name}] attribute can be used"),
                 ));
             }

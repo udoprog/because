@@ -1,0 +1,17 @@
+error: an error must have named fields
+ --> tests/ui/wrong_item.rs:2:8
+  |
+2 | struct Tuple(Message);
+  |        ^^^^^
+
+error: a message can't be a union
+ --> tests/ui/wrong_item.rs:5:7
+  |
+5 | union Message {
+  |       ^^^^^^^
+
+error: a source has to be an enum
+  --> tests/ui/wrong_item.rs:10:8
+   |
+10 | struct Source {
+   |        ^^^^^^

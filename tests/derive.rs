@@ -349,3 +349,348 @@ fn from_macro() {
     assert_eq!(Message::Tuple(1).to_string(), "Tuple 1 2");
     assert_eq!(Message::Outer { f: 1 }.to_string(), "Outer 1 2");
 }
+
+#[test]
+fn types_from_macro() {
+    macro_rules! declare {
+        (
+            $error:ident, $message:ident, $source:ident,
+            $field:ident: $field_ty:ty,
+            $variant:ident($cause:ty),
+            $path:ident,
+            $($format:tt)*
+        ) => {
+            #[derive(because::Error)]
+            struct $error {
+                #[message]
+                what: $message,
+                #[source]
+                cause: Option<$source>,
+                $field: $field_ty,
+            }
+
+            #[derive(because::Message)]
+            enum $message {
+                #[message("Inner {path}")]
+                Inner { path: u32 },
+                #[message($($format)*)]
+                Outer { $path: u32 },
+            }
+
+            #[derive(Debug, because::Source)]
+            enum $source {
+                Fmt(fmt::Error),
+                #[source(display)]
+                Text(String),
+                $variant($cause),
+            }
+        };
+    }
+
+    declare!(
+        Failure, What, Why,
+        count: u32,
+        Int(ParseIntError),
+        line,
+        "Outer {line} {}", line + 1
+    );
+
+    let error = fail(fmt::Error)
+        .context(What::Inner { path: 1 })
+        .unwrap_err();
+    assert_eq!(error.to_string(), "Inner 1");
+    assert!(error.source().unwrap().is::<fmt::Error>());
+    assert_eq!(error.count, 0);
+    assert_eq!(
+        format!("{error:?}"),
+        "Failure { what: \"Inner 1\", cause: Some(Fmt(Error)), count: 0 }"
+    );
+
+    let error = "x"
+        .parse::<u32>()
+        .context(What::Outer { line: 1 })
+        .unwrap_err();
+    assert_eq!(error.to_string(), "Outer 1 2");
+    assert!(error.source().unwrap().is::<ParseIntError>());
+
+    let error = fail(String::from("text"))
+        .context(What::Inner { path: 2 })
+        .unwrap_err();
+    assert_eq!(error.source().unwrap().to_string(), "text");
+}
+
+/// The types of the fields can be passed to a macro too.
+#[test]
+fn field_types_from_macro() {
+    macro_rules! declare {
+        ($message:ty, $source:ty) => {
+            #[derive(because::Error)]
+            struct Error {
+                message: $message,
+                source: $source,
+            }
+        };
+    }
+
+    declare!(Message, Option<Source>);
+
+    #[derive(because::Message)]
+    #[message("Failed")]
+    struct Message;
+
+    #[derive(Debug, because::Source)]
+    enum Source {
+        Fmt(fmt::Error),
+    }
+
+    let error = fail(fmt::Error).context(Message).unwrap_err();
+    assert_eq!(error.message.to_string(), "Failed");
+    assert!(error.source().unwrap().is::<fmt::Error>());
+}
+
+#[test]
+fn without_source_field() {
+    #[derive(because::Error)]
+    struct Error {
+        message: Message,
+    }
+
+    #[derive(because::Message)]
+    #[message("Failed")]
+    struct Message;
+
+    let error = None::<u32>.context(Message).unwrap_err();
+    assert_eq!(error.to_string(), "Failed");
+    assert!(error.source().is_none());
+    assert_eq!(format!("{error:?}"), "Error { message: \"Failed\" }");
+
+    let error = Error::from(Message);
+    assert_eq!(error.message.to_string(), "Failed");
+}
+
+#[test]
+fn boxed_error_as_source() {
+    #[derive(because::Error)]
+    struct Inner {
+        message: InnerMessage,
+        source: Option<InnerSource>,
+    }
+
+    #[derive(because::Message)]
+    #[message("Inner")]
+    struct InnerMessage;
+
+    #[derive(Debug, because::Source)]
+    enum InnerSource {
+        Fmt(fmt::Error),
+    }
+
+    #[derive(because::Error)]
+    struct Outer {
+        message: OuterMessage,
+        source: Option<OuterSource>,
+    }
+
+    #[derive(because::Message)]
+    #[message("Outer")]
+    struct OuterMessage;
+
+    #[derive(Debug, because::Source)]
+    enum OuterSource {
+        Inner(Box<Inner>),
+    }
+
+    let inner = fail(fmt::Error).context(InnerMessage).unwrap_err();
+    let error = fail(Box::new(inner)).context(OuterMessage).unwrap_err();
+
+    assert_eq!(error.to_string(), "Outer");
+    let source = error.source().unwrap();
+    assert!(source.is::<Box<Inner>>());
+    assert_eq!(source.to_string(), "Inner");
+    assert!(source.source().unwrap().is::<fmt::Error>());
+}
+
+#[test]
+fn debug_and_display_sources() {
+    #[derive(Debug)]
+    struct Status {
+        #[allow(dead_code)]
+        code: u32,
+    }
+
+    #[derive(Debug)]
+    enum Fault {
+        Busy,
+    }
+
+    struct Port {
+        number: u16,
+    }
+
+    impl fmt::Display for Port {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            write!(f, "port {}", self.number)
+        }
+    }
+
+    impl fmt::Debug for Port {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("not used")
+        }
+    }
+
+    #[derive(because::Error)]
+    struct Error {
+        message: Message,
+        source: Option<Source>,
+    }
+
+    #[derive(because::Message)]
+    #[message("Failed")]
+    struct Message;
+
+    #[derive(Debug, because::Source)]
+    enum Source {
+        #[source(debug)]
+        Number(u32),
+        #[source(debug)]
+        Struct(Status),
+        #[source(debug)]
+        Enum(Fault),
+        #[source(debug)]
+        Array([u8; 2]),
+        #[source(debug)]
+        Vector(Vec<u8>),
+        #[source(display)]
+        Char(char),
+        #[source(display)]
+        Custom(Port),
+    }
+
+    #[track_caller]
+    fn check<E>(cause: E, expected: &str)
+    where
+        Result<(), E>: Context<(), Message>,
+    {
+        let error = fail(cause).context(Message).unwrap_err();
+        assert_eq!(error.source().unwrap().to_string(), expected);
+    }
+
+    check(42u32, "42");
+    check(Status { code: 1 }, "Status { code: 1 }");
+    check(Fault::Busy, "Busy");
+    check([1u8, 2], "[1, 2]");
+    check(vec![3u8], "[3]");
+    check('x', "x");
+    check(Port { number: 80 }, "port 80");
+}
+
+#[test]
+fn no_from() {
+    #[derive(because::Error)]
+    struct Error {
+        message: Message,
+        source: Option<Source>,
+    }
+
+    #[derive(because::Message)]
+    #[message("Failed")]
+    struct Message;
+
+    #[derive(Debug, because::Source)]
+    enum Source {
+        Read(fmt::Error),
+        #[source(no_from)]
+        Write(fmt::Error),
+        #[source(no_from)]
+        Parse(ParseIntError),
+    }
+
+    // Would conflict with the derive if it implemented `From` for the variant.
+    impl From<ParseIntError> for Source {
+        fn from(error: ParseIntError) -> Self {
+            Source::Parse(error)
+        }
+    }
+
+    let error = fail(fmt::Error).context(Message).unwrap_err();
+    assert!(matches!(error.source, Some(Source::Read(..))));
+
+    let error = fail(fmt::Error)
+        .map_err(Source::Write)
+        .context(Message)
+        .unwrap_err();
+    assert!(matches!(error.source, Some(Source::Write(..))));
+    assert!(error.source().unwrap().is::<fmt::Error>());
+
+    let error = "x".parse::<u32>().context(Message).unwrap_err();
+    assert!(matches!(error.source, Some(Source::Parse(..))));
+    assert!(error.source().unwrap().is::<ParseIntError>());
+}
+
+#[test]
+fn raw_identifiers() {
+    #[derive(because::Error)]
+    struct r#Error {
+        #[message]
+        r#type: r#Message,
+        #[source]
+        r#move: Option<r#Source>,
+        r#fn: u32,
+    }
+
+    #[derive(because::Message)]
+    enum r#Message {
+        #[message("{type}")]
+        r#Named { r#type: u32 },
+        #[message("{type:>3} {}", r#type + 1)]
+        r#Arguments { r#type: u32 },
+    }
+
+    #[derive(Debug, because::Source)]
+    enum r#Source {
+        r#Fmt(fmt::Error),
+    }
+
+    let error = fail(fmt::Error)
+        .context(Message::Named { r#type: 1 })
+        .unwrap_err();
+    assert_eq!(error.to_string(), "1");
+    assert_eq!(error.r#fn, 0);
+    assert_eq!(
+        format!("{error:?}"),
+        "Error { type: \"1\", move: Some(Fmt(Error)), fn: 0 }"
+    );
+
+    let message = Message::Arguments { r#type: 1 };
+    assert_eq!(message.to_string(), "  1 2");
+}
+
+#[test]
+fn disabled_variants() {
+    #[derive(because::Error)]
+    struct Error {
+        message: Message,
+        source: Option<Source>,
+    }
+
+    #[derive(because::Message)]
+    enum Message {
+        #[message("Failed")]
+        Failed,
+        #[cfg(any())]
+        #[message("Disabled {_0}")]
+        Disabled(DoesNotExist),
+    }
+
+    #[derive(Debug, because::Source)]
+    enum Source {
+        Fmt(fmt::Error),
+        #[cfg(any())]
+        Disabled(DoesNotExist),
+    }
+
+    let error = fail(fmt::Error).context(Message::Failed).unwrap_err();
+    assert_eq!(error.to_string(), "Failed");
+    assert!(error.source().unwrap().is::<fmt::Error>());
+}

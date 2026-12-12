@@ -1,0 +1,23 @@
+error: generic parameters are not supported
+ --> tests/ui/generics.rs:2:13
+  |
+2 | struct Error<T> {
+  |             ^^^
+
+error: generic parameters are not supported
+ --> tests/ui/generics.rs:7:16
+  |
+7 | struct Borrowed<'a> {
+  |                ^^^^
+
+error: generic parameters are not supported
+  --> tests/ui/generics.rs:12:12
+   |
+12 | enum Source<E> {
+   |            ^^^
+
+error: generic parameters are not supported
+  --> tests/ui/generics.rs:17:11
+   |
+17 | enum Array<const N: usize> {
+   |           ^^^^^^^^^^^^^^^^

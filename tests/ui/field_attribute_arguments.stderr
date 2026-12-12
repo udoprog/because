@@ -1,0 +1,17 @@
+error: #[message] doesn't take arguments on a field
+ --> tests/ui/field_attribute_arguments.rs:3:5
+  |
+3 |     #[message("Failed")]
+  |     ^^^^^^^^^^^^^^^^^^^^
+
+error: #[source] doesn't take arguments on a field
+  --> tests/ui/field_attribute_arguments.rs:10:5
+   |
+10 |     #[source(debug)]
+   |     ^^^^^^^^^^^^^^^^
+
+error: #[source] doesn't take arguments on a field
+  --> tests/ui/field_attribute_arguments.rs:17:5
+   |
+17 |     #[source = "cause"]
+   |     ^^^^^^^^^^^^^^^^^^^

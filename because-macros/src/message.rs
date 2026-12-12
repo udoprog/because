@@ -1,7 +1,6 @@
 use proc_macro2::{Ident, Span, TokenStream};
 use quote::quote;
 use syn::parse::{Parse, ParseStream};
-use syn::spanned::Spanned;
 use syn::{Attribute, Data, DeriveInput, Error, Fields, LitStr, Result};
 
 /// The contents of a `#[message("...", args...)]` attribute.
@@ -88,8 +87,8 @@ fn arm(
     };
 
     if let Some(attr) = attrs.next() {
-        return Err(Error::new(
-            attr.span(),
+        return Err(Error::new_spanned(
+            attr,
             "duplicate #[message(\"...\")] attribute",
         ));
     }
