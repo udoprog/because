@@ -1,0 +1,465 @@
+// The site's own styles, after sockel's (`_sockel.scss`): the colours
+// sockel reads (light and dark), the page frame, the landing page's sections
+// and the manual. Every class starts `site-`.
+
+@use "sockel" as p;
+
+@mixin light {
+    --bg: #fcfbf8;
+    --surface: #ffffff;
+    --text: #1b2533;
+    --muted: #526173;
+    --border: #d7dfe8;
+    --accent: #234b87;
+    --on-accent: #ffffff;
+    --shadow-1: 0 1px 2px rgb(20 32 48 / 0.08), 0 1px 3px rgb(20 32 48 / 0.06);
+    --site-hero-top: #eef3fa;
+    --site-hero-low: #f9f6f0;
+    --site-hero-band: #234b87;
+    --site-mist: #f1f4f8;
+    --site-cta-bg: #1e3b6b;
+    --brand-bg: #234b87;
+    --brand-dot-a: #f5f0e6;
+    --brand-dot-b: #e89b5a;
+    --art-card: #ffffff;
+    --art-border: #d5dce4;
+    --art-ink: #1a2433;
+    --art-muted: #556477;
+    --art-pill: #f4f6f9;
+    --art-accent: #234b87;
+    --art-accent-soft: #e8f0fb;
+    --art-warm: #c4622a;
+    --art-warm-soft: #fbeee6;
+    --art-terminal: #17202e;
+    --art-terminal-border: #2b3a50;
+    --art-terminal-label: #8da4c2;
+    color-scheme: light;
+}
+
+@mixin dark {
+    --bg: #101620;
+    --surface: #17202e;
+    --text: #e8eef5;
+    --muted: #9eb0c4;
+    --border: #2a374a;
+    --accent: #7eaaf0;
+    --on-accent: #0d1624;
+    --shadow-1: 0 1px 2px rgb(0 0 0 / 0.5);
+    --site-hero-top: #121c2c;
+    --site-hero-low: #182334;
+    --site-hero-band: #2f5492;
+    --site-mist: #162030;
+    --site-cta-bg: #1c3257;
+    --code-bg: #0b1018;
+    --brand-bg: #315a9c;
+    --brand-dot-a: #f5f0e6;
+    --brand-dot-b: #f0ab72;
+    --art-card: #182231;
+    --art-border: #2c3b50;
+    --art-ink: #e8eef5;
+    --art-muted: #9eb0c4;
+    --art-pill: #1f2c3f;
+    --art-accent: #7eaaf0;
+    --art-accent-soft: #1d2f4a;
+    --art-warm: #f0ab72;
+    --art-warm-soft: #35251a;
+    --art-terminal: #0b1018;
+    --art-terminal-border: #2a374a;
+    --art-terminal-label: #8ca3c0;
+    color-scheme: dark;
+}
+
+:root {
+    @include light;
+    --site-width: 72rem;
+    // What an anchored heading keeps clear of the sticky bar.
+    --site-anchor-room: 4.5rem;
+    // Code blocks stay dark in either theme.
+    --code-bg: #17202e;
+    --code-text: #e8eef5;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        @include dark;
+    }
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 1.0625rem / 1.6 system-ui, sans-serif;
+}
+
+a {
+    color: var(--accent);
+    text-underline-offset: 0.2em;
+}
+
+// The bar across the top of every page.
+.site-bar {
+    position: sticky;
+    top: 0;
+    z-index: var(--layer-sticky);
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+}
+
+.site-bar-inner {
+    max-width: var(--site-width);
+    margin: 0 auto;
+    padding: var(--space-3) var(--space-5);
+}
+
+.site-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--text);
+    font-size: 1.375rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    text-decoration: none;
+
+    svg {
+        width: 1.75rem;
+        height: 1.75rem;
+    }
+}
+
+.site-bar-link {
+    color: var(--muted);
+    text-decoration: none;
+
+    &:hover,
+    &[aria-current] {
+        color: var(--accent);
+    }
+}
+
+.site-footer {
+    padding: var(--space-7) var(--space-5);
+    border-top: 1px solid var(--border);
+    color: var(--muted);
+    font-size: var(--text-sm);
+    text-align: center;
+
+    p {
+        margin: 0 0 var(--space-3);
+    }
+}
+
+// Hero banner with the pitch on the left and the diagram on the right.
+.site-hero {
+    overflow: hidden;
+    background: linear-gradient(var(--site-hero-top), var(--site-hero-low));
+    border-bottom: 0.5rem solid var(--site-hero-band);
+}
+
+.site-hero-inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+    gap: var(--space-7);
+    align-items: center;
+    max-width: var(--site-width);
+    margin: 0 auto;
+    padding: var(--space-7) var(--space-5);
+
+    @include p.below("large") {
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--space-5);
+        padding: var(--space-6) var(--space-5);
+    }
+}
+
+.site-pitch {
+    display: grid;
+    gap: var(--space-5);
+
+    h1 {
+        margin: 0;
+        font-size: clamp(2rem, 1.4rem + 2.8vw, 3.2rem);
+        font-weight: 800;
+        letter-spacing: -0.03em;
+        line-height: 1.06;
+        text-wrap: balance;
+    }
+
+    p {
+        margin: 0;
+        max-width: 34rem;
+        font-size: 1.1875rem;
+    }
+
+    small {
+        color: var(--muted);
+        font-size: var(--text-sm);
+    }
+}
+
+.site-diagram {
+    svg {
+        display: block;
+        width: 100%;
+        max-width: 35rem;
+        margin: 0 auto;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+        [data-card] {
+            animation: site-settle 0.45s cubic-bezier(0.25, 1.15, 0.45, 1) backwards;
+            animation-delay: calc(0.1s + var(--i, 0) * 0.1s);
+        }
+    }
+}
+
+@keyframes site-settle {
+    from {
+        opacity: 0;
+        transform: translateY(-0.75rem);
+    }
+}
+
+// A command or snippet to copy.
+.site-command {
+    display: flex;
+    align-items: stretch;
+    overflow: hidden;
+    background: var(--code-bg);
+    border-radius: 0.625rem;
+    color: var(--code-text);
+}
+
+.site-command-text {
+    flex: 1;
+    min-width: 0;
+    padding: 0.875rem var(--space-4);
+    font-family: var(--code-font);
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+}
+
+.site-command-copy {
+    flex: none;
+    min-width: 5rem;
+    padding: 0 var(--space-4);
+    border: 0;
+    border-inline-start: 1px solid rgb(255 255 255 / 0.15);
+    background: rgb(255 255 255 / 0.08);
+    color: inherit;
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:hover {
+        background: rgb(255 255 255 / 0.16);
+    }
+}
+
+.site-command-copy,
+.site-code {
+    &:focus-visible {
+        outline: 2px solid #f0ab72;
+        outline-offset: -2px;
+    }
+}
+
+// Code block in demos and comparisons.
+.site-code {
+    margin: 0;
+    min-width: 0;
+    overflow-x: auto;
+    padding: var(--space-4) var(--space-5);
+    background: var(--code-bg);
+    border-radius: 0.625rem;
+    color: var(--code-text);
+    font-family: var(--code-font);
+    font-size: 0.85rem;
+    line-height: 1.65;
+}
+
+.site-comment {
+    color: #8ca3c0;
+}
+
+.site-attr {
+    color: #f0ab72;
+}
+
+.site-output {
+    color: #8fd694;
+}
+
+.site-section {
+    max-width: var(--site-width);
+    margin: 0 auto;
+    padding: var(--space-9) var(--space-5) 0;
+    scroll-margin-top: calc(var(--site-anchor-room) - var(--space-7));
+}
+
+.site-section,
+.site-start {
+    h2 {
+        margin: 0 0 var(--space-6);
+        font-size: clamp(1.75rem, 1.3rem + 1.8vw, 2.5rem);
+        font-weight: 800;
+        letter-spacing: -0.025em;
+        line-height: 1.15;
+        text-wrap: balance;
+    }
+
+    h3 {
+        margin: 0 0 var(--space-2);
+        font-size: 1.1875rem;
+        line-height: 1.3;
+    }
+
+    p {
+        margin: 0 0 var(--space-4);
+    }
+}
+
+// Interactive tabbed demos.
+.site-demo {
+    padding: var(--space-5);
+    background: var(--site-mist);
+    border-radius: 1rem;
+
+    @include p.below("phone") {
+        margin-inline: calc(-1 * var(--space-3));
+        padding: var(--space-3);
+    }
+}
+
+.site-demo-tabs {
+    margin-bottom: var(--space-5);
+}
+
+.site-demo-body {
+    display: grid;
+    grid-template-columns: minmax(0, 18rem) minmax(0, 1fr);
+    gap: var(--space-6);
+
+    @include p.above("large") {
+        min-height: 22rem;
+    }
+
+    @include p.below("large") {
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--space-4);
+    }
+}
+
+.site-demo-about p {
+    color: var(--muted);
+}
+
+// Side-by-side comparison.
+.site-compare {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-7);
+
+    @include p.below("large") {
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--space-6);
+    }
+
+    p {
+        margin-top: var(--space-4);
+        color: var(--muted);
+    }
+}
+
+// Anatomy of the three types.
+.site-anatomy {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    gap: var(--space-8);
+    align-items: start;
+
+    @include p.below("medium") {
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--space-5);
+    }
+}
+
+.site-parts {
+    margin: 0;
+
+    div {
+        padding-block: var(--space-3);
+        border-top: 1px solid var(--border);
+    }
+
+    div:last-child {
+        border-bottom: 1px solid var(--border);
+    }
+
+    dt {
+        font-family: var(--code-font);
+        font-size: 0.9375rem;
+        font-weight: 650;
+    }
+
+    dd {
+        margin: var(--space-1) 0 0;
+        color: var(--muted);
+        font-size: 0.95rem;
+    }
+}
+
+.site-highlights {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+    gap: var(--space-6) var(--space-7);
+
+    p {
+        margin: 0;
+        color: var(--muted);
+    }
+}
+
+// Bottom call to action.
+.site-start {
+    margin-top: var(--space-9);
+    padding: var(--space-8) var(--space-5);
+    background: var(--site-cta-bg);
+    color: #f4f7fb;
+    scroll-margin-top: calc(var(--site-anchor-room) - var(--space-3));
+
+    a {
+        color: inherit;
+    }
+}
+
+.site-start-inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+    gap: var(--space-8);
+    max-width: calc(var(--site-width) - 2 * var(--space-5));
+    margin: 0 auto;
+
+    @include p.below("medium") {
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--space-5);
+    }
+}
+
+// The manual (sockel's `Manual`), in the page frame.
+.site-manual {
+    --manual-anchor-room: var(--site-anchor-room);
+    --markdown-pre-bg: var(--code-bg);
+    --markdown-pre-text: var(--code-text);
+    max-width: var(--site-width);
+    margin: 0 auto;
+    padding: var(--space-7) var(--space-5) var(--space-9);
+}

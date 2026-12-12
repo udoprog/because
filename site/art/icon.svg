@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+<rect x="2" y="2" width="28" height="28" rx="7" fill="var(--brand-bg, #234b87)"/>
+<circle cx="10.5" cy="11.5" r="3.2" fill="var(--brand-dot-a, #f5f0e6)"/>
+<circle cx="21.5" cy="11.5" r="3.2" fill="var(--brand-dot-b, #e89b5a)"/>
+<circle cx="16" cy="21.5" r="3.4" fill="var(--brand-dot-a, #f5f0e6)"/>
+</svg>

@@ -1,46 +1,32 @@
 //! [<img alt="github" src="https://img.shields.io/badge/github-udoprog/because-8da0cb?style=for-the-badge&logo=github" height="20">](https://github.com/udoprog/because)
 //! [<img alt="crates.io" src="https://img.shields.io/crates/v/because.svg?style=for-the-badge&color=fc8d62&logo=rust" height="20">](https://crates.io/crates/because)
 //! [<img alt="docs.rs" src="https://img.shields.io/badge/docs.rs-because-66c2a5?style=for-the-badge&logoColor=white&logo=data:image/svg+xml;base64,PHN2ZyByb2xlPSJpbWciIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgdmlld0JveD0iMCAwIDUxMiA1MTIiPjxwYXRoIGZpbGw9IiNmNWY1ZjUiIGQ9Ik00ODguNiAyNTAuMkwzOTIgMjE0VjEwNS41YzAtMTUtOS4zLTI4LjQtMjMuNC0zMy43bC0xMDAtMzcuNWMtOC4xLTMuMS0xNy4xLTMuMS0yNS4zIDBsLTEwMCAzNy41Yy0xNC4xIDUuMy0yMy40IDE4LjctMjMuNCAzMy43VjIxNGwtOTYuNiAzNi4yQzkuMyAyNTUuNSAwIDI2OC45IDAgMjgzLjlWMzk0YzAgMTMuNiA3LjcgMjYuMSAxOS45IDMyLjJsMTAwIDUwYzEwLjEgNS4xIDIyLjEgNS4xIDMyLjIgMGwxMDMuOS01MiAxMDMuOSA1MmMxMC4xIDUuMSAyMi4xIDUuMSAzMi4yIDBsMTAwLTUwYzEyLjItNi4xIDE5LjktMTguNiAxOS45LTMyLjJWMjgzLjljMC0xNS05LjMtMjguNC0yMy40LTMzLjd6TTM1OCAyMTQuOGwtODUgMzEuOXYtNjguMmw4NS0zN3Y3My4zek0xNTQgMTA0LjFsMTAyLTM4LjIgMTAyIDM4LjJ2LjZsLTEwMiA0MS40LTEwMi00MS40di0uNnptODQgMjkxLjFsLTg1IDQyLjV2LTc5LjFsODUtMzguOHY3NS40em0wLTExMmwtMTAyIDQxLjQtMTAyLTQxLjR2LS42bDEwMi0zOC4yIDEwMiAzOC4ydi42em0yNDAgMTEybC04NSA0Mi41di03OS4xbDg1LTM4Ljh2NzUuNHptMC0xMTJsLTEwMiA0MS40LTEwMi00MS40di0uNmwxMDItMzguMiAxMDIgMzguMnYuNnoiPjwvcGF0aD48L3N2Zz4K" height="20">](https://docs.rs/because)
+//! [<img alt="manual" src="https://img.shields.io/badge/manual-because-2b4c7e?style=for-the-badge&logo=mdbook&logoColor=white" height="20">](https://udoprog.github.io/because/#/manual/)
 //!
-//! Errors that know what failed, and why.
+//! **Errors that know what failed, and why.**
 //!
-//! An error has two parts: the *message* says what you were doing, and the
-//! *source* says what went wrong. This crate keeps them as separate types, so any
-//! message can be combined with any source. You describe each operation once and
-//! each kind of cause once, and attach the message where the operation fails.
+//! An error has two parts: a *message* that says what you were doing, and a
+//! *source* that says what went wrong underneath. `because` keeps them as
+//! separate types so any message can pair with any source. You declare each
+//! operation once, declare each kind of cause once, and attach the message
+//! right where a call can fail.
 //!
-//! * **Any message, any source.** Opening, reading and writing a file can all fail
-//!   with the same `io::Error`, without any of the messages mentioning it.
-//! * **Your own types.** The error is a struct you declare, so it can have more
-//!   fields and implement `From` for whatever you like.
-//! * **Private details.** The error can be public while its messages and sources
-//!   stay private, which leaves you free to change them.
-//! * **Not only errors.** Types which don't implement [`core::error::Error`] can be
-//!   sources too, and a missing [`Option`] is an error without one.
-//! * **Paths in messages.** A field can be a `PathBuf`, and is displayed without
-//!   having to call [`Path::display`].
-//! * **`no_std`**, with or without an allocator.
-//!
-//! In [`thiserror`] the cause is part of the variant, so every variant that has one
-//! carries its own source field, and `#[from]` can only be used for one variant per
-//! source type. That is a good fit when callers match on exactly what went wrong,
-//! and each variant has a cause of its own. This crate is a better fit when many
-//! operations fail for the same few reasons, and what matters is saying which one
-//! it was.
+//! **[Visit the site][site]** for a tour, or **[read the manual][manual]** for
+//! the full guide.
 //!
 //! <br>
 //!
-//! ## Usage
+//! ## How it works
 //!
-//! You declare three types, and derive everything that surrounds them:
+//! You declare three small types and derive the traits around them:
 //!
-//! * [`Error`] is the error itself, a struct with a `message` and a `source`.
-//! * [`Message`] is an enum with one variant for everything that can fail.
-//! * [`Source`] is an enum with one variant for every type of error that can be
-//!   the cause.
+//! * [`Error`] is the error struct your functions return, holding a `message`
+//!   and an optional `source`.
+//! * [`Message`] is an enum (or struct) with a format string for each thing
+//!   that can fail.
+//! * [`Source`] is an enum with one variant for each underlying cause.
 //!
-//! Messages are then attached to a [`Result`] or [`Option`] using the [`Context`]
-//! trait:
+//! Then import [`Context`] to attach messages to any [`Result`] or [`Option`]:
 //!
 //! ```
 //! use because::Context;
@@ -99,14 +85,15 @@
 //! assert!(std::error::Error::source(&error).is_some());
 //! ```
 //!
-//! The message and the source are implementation details of the error, so neither of
-//! them has to be public.
+//! `Error` is public while `Message` and `Source` stay private to your crate,
+//! leaving you free to change them without breaking callers.
 //!
 //! <br>
 //!
 //! ## Errors without a source
 //!
-//! A message can be turned directly into an error:
+//! An error doesn't need a `source` field at all. Every `Error` implements
+//! `From<Message>`, so you can construct one directly from a message:
 //!
 //! ```
 //! #[derive(because::Error)]
@@ -116,7 +103,7 @@
 //!
 //! #[derive(because::Message)]
 //! enum Message {
-//!     #[message("Expected {expected} bytes, but got {actual}")]
+//!     #[message("Expected {expected} bytes, got {actual}")]
 //!     BadLength { expected: usize, actual: usize },
 //! }
 //!
@@ -131,16 +118,16 @@
 //!     Ok(())
 //! }
 //!
-//! assert_eq!(check(b"abc").unwrap_err().to_string(), "Expected 4 bytes, but got 3");
+//! assert_eq!(check(b"abc").unwrap_err().to_string(), "Expected 4 bytes, got 3");
 //! ```
 //!
 //! <br>
 //!
-//! ## Sources which are not errors
+//! ## Causes that don't implement `Error`
 //!
-//! Some types describe a failure without implementing [`core::error::Error`]. Mark
-//! them with `#[source(debug)]` or `#[source(display)]` to have them reported using
-//! that implementation instead:
+//! Some failure types only implement `Debug` or `Display`. Mark the variant
+//! with `#[source(debug)]` or `#[source(display)]` to report them through that
+//! trait without allocating:
 //!
 //! ```
 //! use because::Context;
@@ -179,16 +166,20 @@
 //!
 //! ## Features
 //!
-//! * `std` - Support for displaying paths in messages. Enabled by default, and
-//!   enables `alloc`. Without it, the crate is `no_std`.
-//! * `alloc` - Support for storing the source as `Option<Box<Source>>`, which keeps
-//!   the error small.
+//! * `std` (default) — formats `Path` and `PathBuf` fields in messages without
+//!   calling [`Path::display`]. Enables `alloc`.
+//! * `alloc` — allows `source: Option<Box<Source>>` to keep the error small on
+//!   the stack.
+//!
+//! Without default features, the crate is `#![no_std]` and requires no
+//! allocator.
 //!
 //! [`Error`]: macro@Error
 //! [`Message`]: macro@Message
 //! [`Path::display`]: https://doc.rust-lang.org/std/path/struct.Path.html#method.display
 //! [`Source`]: macro@Source
-//! [`thiserror`]: https://docs.rs/thiserror
+//! [manual]: https://udoprog.github.io/because/#/manual/
+//! [site]: https://udoprog.github.io/because/
 
 #![no_std]
 #![deny(missing_docs)]
@@ -209,16 +200,15 @@ pub use because_macros::{Error, Message, Source};
 
 use self::private::{Because, Message as IsMessage};
 
-/// Attach a message to something that failed, turning it into an error.
+/// Attach a message to a [`Result`] or [`Option`], turning a failure into your
+/// error type.
 ///
-/// This is implemented for:
+/// * On [`Result<T, E>`], an `Err(e)` becomes the error's `source`. The
+///   [`Source`] enum must have a variant that accepts `E`.
+/// * On [`Option<T>`], [`None`] becomes an error with no source.
 ///
-/// * [`Result<T, E>`], where the error becomes the source. This requires that
-///   the [`Source`] enum has a variant for `E`.
-/// * [`Option<T>`], where [`None`] becomes an error without a source.
-///
-/// The type of the error is the one that the message belongs to, which is
-/// determined by the [`Error`] derive.
+/// The returned error type is whichever struct uses `M` as its message field in
+/// `#[derive(because::Error)]`.
 ///
 /// [`Error`]: macro@Error
 /// [`Source`]: macro@Source
@@ -260,10 +250,11 @@ pub trait Context<T, M>
 where
     M: IsMessage,
 {
-    /// Attach a message to something that failed, turning it into an error.
+    /// Attach `message` if this value is `Err` or `None`.
     ///
-    /// The message is built even if nothing failed. Use
-    /// [`with_context`][Context::with_context] if that is expensive.
+    /// `message` is evaluated eagerly even when the operation succeeds. If
+    /// constructing it allocates or does real work, use
+    /// [`with_context`][Context::with_context] instead.
     ///
     /// # Examples
     ///
@@ -309,8 +300,8 @@ where
     /// ```
     fn context(self, message: M) -> Result<T, M::Error>;
 
-    /// Like [`context`][Context::context], but the message is only built if
-    /// something failed.
+    /// Like [`context`][Context::context], but only runs `message` if the
+    /// operation failed.
     ///
     /// # Examples
     ///

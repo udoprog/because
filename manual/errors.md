@@ -1,0 +1,131 @@
+# The Error struct
+
+`#[derive(because::Error)]` turns a struct with named fields into your error
+type.
+
+```rust
+#[derive(because::Error)]
+pub struct Error {
+    message: Message,
+    source: Option<Box<Source>>,
+}
+```
+
+## What the derive implements
+
+For your struct, `#[derive(because::Error)]` generates:
+
+* `core::fmt::Display` — delegates to the `message` field.
+* `core::fmt::Debug` — formats the struct using the message's `Display` output
+  (quoted as a string) along with any other fields, so `Message` does not even
+  need to derive `Debug`.
+* `core::error::Error` — returns the underlying cause from `source()`, if one is
+  present.
+* `From<Message>` — constructs an error with no source.
+* Wiring for [`because::Context`], so `.context(message)` and
+  `.with_context(|| message)` produce your `Error`.
+
+Because the message type decides which `Error` is constructed by `.context()`, a
+given `Message` type can only belong to one `Error` struct.
+
+## Storing the source
+
+The `source` field can be written in three ways:
+
+1. **Boxed** (`source: Option<Box<Source>>`) — keeps `Error` small on the stack,
+   which is usually what you want for `Result<T, Error>`. Requires the `alloc`
+   feature (enabled by default through `std`).
+2. **Inline** (`source: Option<Source>`) — avoids heap allocation. Works in bare
+   `no_std` environments without an allocator.
+3. **Omitted** — for errors that never wrap another error:
+
+```rust
+#[derive(because::Error)]
+struct Error {
+    message: Message,
+}
+
+#[derive(because::Message)]
+enum Message {
+    #[message("Expected {expected} bytes, got {actual}")]
+    BadLength { expected: usize, actual: usize },
+}
+
+fn check(bytes: &[u8]) -> Result<(), Error> {
+    if bytes.len() != 4 {
+        return Err(Message::BadLength {
+            expected: 4,
+            actual: bytes.len(),
+        }.into());
+    }
+
+    Ok(())
+}
+```
+
+Even without a `source` field, you can still use `.context(message)` on an
+`Option<T>` or convert a `Message` with `From` / `?`.
+
+## Custom field names and extra fields
+
+By default, the derive looks for fields named `message` and `source`. If you
+prefer other names, mark them with `#[message]` and `#[source]`.
+
+Any additional fields on the struct are initialized with `Default::default()`
+when an error is created:
+
+```rust
+use std::str::Utf8Error;
+use because::Context;
+
+#[derive(because::Error)]
+struct Error {
+    #[message]
+    operation: Operation,
+    #[source]
+    cause: Option<Cause>,
+    retries: u32,
+}
+
+#[derive(because::Message)]
+#[message("Decoding name")]
+struct Operation;
+
+#[derive(Debug, because::Source)]
+enum Cause {
+    Utf8(Utf8Error),
+}
+
+let mut error = std::str::from_utf8(b"\xff").context(Operation).unwrap_err();
+assert_eq!(error.retries, 0);
+error.retries += 1;
+```
+
+## Your own methods and conversions
+
+Because `Error` is a regular struct you declare, you can add inherent methods,
+constructors, or extra `From` implementations to it:
+
+```rust
+impl Error {
+    pub fn is_not_found(&self) -> bool {
+        matches!(
+            self.source.as_deref(),
+            Some(Source::Io(err)) if err.kind() == std::io::ErrorKind::NotFound
+        )
+    }
+}
+```
+
+This lets you expose targeted inspection methods to callers without making
+`Message` or `Source` public.
+
+## Constraints
+
+* The struct must have named fields.
+* Generic parameters and `where` clauses are not supported.
+* Field default values are not supported.
+* `#[message]` and `#[source]` take no arguments and can each be used on at most
+  one field.
+
+[`because::Context`]: https://docs.rs/because/latest/because/trait.Context.html

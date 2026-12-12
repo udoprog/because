@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 360" fill="none">
+  <!-- Connector paths from Message and Source down into Error -->
+  <path d="M138 184 C138 222, 212 212, 240 242" stroke="var(--art-accent, #234b87)" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M422 184 C422 222, 348 212, 320 242" stroke="var(--art-warm, #c4622a)" stroke-width="2.5" stroke-linecap="round"/>
+  <circle cx="240" cy="242" r="4" fill="var(--art-accent, #234b87)"/>
+  <circle cx="320" cy="242" r="4" fill="var(--art-warm, #c4622a)"/>
+
+  <!-- Message card (left) -->
+  <g data-card="" style="--i: 0">
+    <rect x="16" y="18" width="248" height="166" rx="12" fill="var(--art-card, #ffffff)" stroke="var(--art-border, #d5dce4)" stroke-width="1.5"/>
+    <rect x="16" y="18" width="248" height="36" rx="12" fill="var(--art-accent-soft, #e8f0fb)"/>
+    <rect x="16" y="42" width="248" height="12" fill="var(--art-accent-soft, #e8f0fb)"/>
+    <circle cx="34" cy="36" r="5" fill="var(--art-accent, #234b87)"/>
+    <text x="48" y="41" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="700" fill="var(--art-ink, #1a2433)">Message</text>
+    <text x="248" y="40" text-anchor="end" font-family="system-ui, -apple-system, sans-serif" font-size="11" fill="var(--art-muted, #556477)">what failed</text>
+
+    <!-- Highlighted variant -->
+    <rect x="28" y="66" width="224" height="32" rx="7" fill="var(--art-accent-soft, #e8f0fb)" stroke="var(--art-accent, #234b87)" stroke-width="1.25"/>
+    <text x="40" y="86" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12.5" font-weight="600" fill="var(--art-accent, #234b87)">Reading { path }</text>
+
+    <!-- Other variants -->
+    <rect x="28" y="106" width="224" height="28" rx="7" fill="var(--art-pill, #f4f6f9)"/>
+    <text x="40" y="124" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="var(--art-muted, #556477)">MissingPort</text>
+
+    <rect x="28" y="142" width="224" height="28" rx="7" fill="var(--art-pill, #f4f6f9)"/>
+    <text x="40" y="160" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="var(--art-muted, #556477)">ParsingPort(String)</text>
+  </g>
+
+  <!-- Source card (right) -->
+  <g data-card="" style="--i: 1">
+    <rect x="296" y="18" width="248" height="166" rx="12" fill="var(--art-card, #ffffff)" stroke="var(--art-border, #d5dce4)" stroke-width="1.5"/>
+    <rect x="296" y="18" width="248" height="36" rx="12" fill="var(--art-warm-soft, #fbeee6)"/>
+    <rect x="296" y="42" width="248" height="12" fill="var(--art-warm-soft, #fbeee6)"/>
+    <circle cx="314" cy="36" r="5" fill="var(--art-warm, #c4622a)"/>
+    <text x="328" y="41" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="700" fill="var(--art-ink, #1a2433)">Source</text>
+    <text x="528" y="40" text-anchor="end" font-family="system-ui, -apple-system, sans-serif" font-size="11" fill="var(--art-muted, #556477)">why it failed</text>
+
+    <!-- Highlighted variant -->
+    <rect x="308" y="66" width="224" height="32" rx="7" fill="var(--art-warm-soft, #fbeee6)" stroke="var(--art-warm, #c4622a)" stroke-width="1.25"/>
+    <text x="320" y="86" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12.5" font-weight="600" fill="var(--art-warm, #c4622a)">Io(io::Error)</text>
+
+    <!-- Other variants -->
+    <rect x="308" y="106" width="224" height="28" rx="7" fill="var(--art-pill, #f4f6f9)"/>
+    <text x="320" y="124" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="var(--art-muted, #556477)">ParseInt(ParseIntError)</text>
+
+    <rect x="308" y="142" width="224" height="28" rx="7" fill="var(--art-pill, #f4f6f9)"/>
+    <text x="320" y="160" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="var(--art-muted, #556477)">None (from Option)</text>
+  </g>
+
+  <!-- Resulting Error card (bottom) -->
+  <g data-card="" style="--i: 2">
+    <rect x="76" y="242" width="408" height="100" rx="12" fill="var(--art-terminal, #17202e)" stroke="var(--art-terminal-border, #2b3a50)" stroke-width="1.5"/>
+    <text x="96" y="268" font-family="system-ui, -apple-system, sans-serif" font-size="11.5" font-weight="700" letter-spacing="0.06em" fill="var(--art-terminal-label, #8da4c2)">ERROR</text>
+    <text x="464" y="268" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" fill="var(--art-terminal-label, #8da4c2)">.context(Message::Reading { path })</text>
+
+    <text x="96" y="298" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="14" font-weight="600" fill="#f3f6fa">Reading config.toml</text>
+    <text x="96" y="324" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#f0b07a">caused by: No such file or directory</text>
+  </g>
+</svg>

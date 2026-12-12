@@ -38,27 +38,28 @@ impl ToTokens for private {
     }
 }
 
-/// Derive the error type itself. See the [crate documentation] for an overview.
+/// Derive the error struct itself. See the [crate documentation] and
+/// [manual](https://udoprog.github.io/because/#/manual/errors) for a walkthrough.
 ///
-/// This is used on a struct with named fields that you declare:
+/// Apply this to a struct with named fields:
 ///
-/// * `message` holds the message, a type which implements `Display`. It usually
-///   derives [`Message`].
-/// * `source` holds the optional cause as either `Option<Source>` or
-///   `Option<Box<Source>>`, where `Source` derives [`Source`]. It can be left
-///   out for errors that never have one.
-/// * Any other field is filled in with [`Default::default()`].
+/// * `message` holds what you were doing — any type implementing `Display`,
+///   usually deriving [`Message`].
+/// * `source` holds the optional cause as `Option<Source>` or
+///   `Option<Box<Source>>`, where `Source` derives [`Source`]. Omit it for
+///   errors that never wrap another error.
+/// * Any extra fields are filled in with [`Default::default()`].
 ///
-/// Fields with other names are picked with the `#[message]` and `#[source]`
-/// attributes. Each is used on at most one field, and takes no arguments.
+/// If you want different field names, mark them with `#[message]` and
+/// `#[source]`. Each attribute takes no arguments and can appear at most once.
 ///
-/// The struct can't have generic parameters or a `where` clause, and its fields
-/// can't have default values.
+/// Generic parameters, `where` clauses, and field default values are not
+/// supported.
 ///
-/// It implements `Display`, `Debug`, [`core::error::Error`] and `From<Message>`
-/// for the struct, and makes the message usable with [`Context`]. Since the
-/// message decides which error is built, a message type can belong to only one
-/// error.
+/// The derive implements `Display`, `Debug`, [`core::error::Error`], and
+/// `From<Message>`, and wires `Message` up to [`Context`]. Because the message
+/// type determines which error `.context()` returns, a message type can belong
+/// to at most one error struct.
 ///
 /// # Examples
 ///
@@ -205,33 +206,34 @@ pub fn derive_error(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
     derive(input, error::expand)
 }
 
-/// Derive `Display` for a message. See the [crate documentation] for an
-/// overview.
+/// Derive `Display` for a message type. See the [crate documentation] and
+/// [manual](https://udoprog.github.io/because/#/manual/messages) for a
+/// walkthrough.
 ///
-/// Every variant, or the struct itself, needs a `#[message("...")]` attribute
-/// with a format string like the one in [`format!`]. It refers to the fields
-/// directly:
+/// Put `#[message("...")]` on every variant of an enum, or on a struct itself.
+/// The format string works like [`format!`] and reads the fields directly:
 ///
-/// * `{name}` is the field with that name.
-/// * `{0}` is the first unnamed field, `{1}` the second, and so on.
-/// * `{}` is the next unnamed field, starting from the first.
+/// * `{name}` formats the named field `name`.
+/// * `{0}`, `{1}`, ... format unnamed fields by position.
+/// * `{}` formats the next unnamed field, starting from `0`.
 ///
-/// All of [`std::fmt`] can be used, such as `{0:?}` and `{name:>width$}`. A field
-/// doesn't have to be used.
+/// All [`std::fmt`] specifiers work (such as `{0:?}` and `{name:>width$}`), and
+/// unreferenced fields don't need to implement `Display` or `Debug`.
 ///
-/// With the `std` feature, a field can also be a [`Path`], a [`PathBuf`], or a
-/// reference or smart pointer to one. It's displayed using [`Path::display`].
+/// With the `std` feature, a field of type [`Path`], [`PathBuf`], or a
+/// reference or smart pointer to one is formatted automatically with
+/// [`Path::display`].
 ///
-/// Anything else is passed as an argument after the string. In those, `.name`
-/// and `.0` are references to the fields, as in `.name.len()` or `max(.0, .1)`:
+/// Extra expressions can be passed after the format string, referring to fields
+/// with `.name` or `.0` (for example `.name.len()` or `max(.0, .1)`):
 ///
-/// * An argument with a name, as in `len = .0.len()`, is used as `{len}`. It
-///   replaces a field with the same name.
-/// * Arguments without a name are used by `{}`, which then no longer refers to
-///   the fields. If the fields have no names, `{0}` can't be used either, since
-///   it could mean both.
+/// * A named argument (`len = .0.len()`) is referenced as `{len}` and shadows a
+///   field with the same name.
+/// * Positional arguments are used by `{}`, which then stops referring to
+///   fields. On unnamed fields, `{0}` cannot be used alongside positional
+///   arguments.
 ///
-/// The enum or struct can't have generic parameters or a `where` clause.
+/// Generic parameters and `where` clauses are not supported.
 ///
 /// # Examples
 ///
@@ -376,24 +378,28 @@ pub fn derive_message(input: proc_macro::TokenStream) -> proc_macro::TokenStream
     derive(input, message::expand)
 }
 
-/// Derive the causes an error can have. See the [crate documentation] for an
-/// overview.
+/// Derive the underlying causes an error can wrap. See the [crate
+/// documentation] and
+/// [manual](https://udoprog.github.io/because/#/manual/sources) for a
+/// walkthrough.
 ///
-/// This is used on an enum where every variant has a single unnamed field, and
-/// implements `From` for each of them. By default the field has to implement
-/// [`core::error::Error`]. This can be changed with the `#[source(..)]`
-/// attribute on the variant:
+/// Apply this to an enum where every variant has a single unnamed field. The
+/// derive implements `From<T>` for each variant so `.context(...)` can convert
+/// errors into your `Source` automatically.
 ///
-/// * `#[source(debug)]` reports the cause using its `Debug` implementation.
-/// * `#[source(display)]` reports the cause using its `Display` implementation.
-/// * `#[source(no_from)]` doesn't implement `From`, which is necessary when more
-///   than one variant has the same type.
+/// By default, each wrapped type must implement [`core::error::Error`]. You can
+/// customize a variant with `#[source(...)]`:
 ///
-/// `no_from` can be combined with one of the others, as in
-/// `#[source(debug, no_from)]` or with an attribute for each. An option can only
-/// be given once.
+/// * `#[source(debug)]` reports the value via `Debug`.
+/// * `#[source(display)]` reports the value via `Display`.
+/// * `#[source(no_from)]` skips generating `From`, allowing multiple variants
+///   with the same inner type.
 ///
-/// The enum can't have generic parameters or a `where` clause.
+/// `no_from` can be combined with `debug` or `display` in one attribute
+/// (`#[source(debug, no_from)]`) or across separate attributes. Each option can
+/// appear at most once per variant.
+///
+/// Generic parameters and `where` clauses are not supported.
 ///
 /// # Examples
 ///
