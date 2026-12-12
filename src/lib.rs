@@ -198,7 +198,7 @@ include!(concat!(env!("OUT_DIR"), "/private.rs"));
 #[doc(inline)]
 pub use because_macros::{Error, Message, Source};
 
-use self::private::{Because, Message as IsMessage};
+use self::private::{Because, Message};
 
 /// Attach a message to a [`Result`] or [`Option`], turning a failure into your
 /// error type.
@@ -248,7 +248,7 @@ use self::private::{Because, Message as IsMessage};
 /// ```
 pub trait Context<T, M>
 where
-    M: IsMessage,
+    M: Message,
 {
     /// Attach `message` if this value is `Err` or `None`.
     ///
@@ -352,7 +352,7 @@ where
 
 impl<T, E, M, R> Context<T, M> for Result<T, E>
 where
-    M: Because<E, R> + IsMessage<Error = R>,
+    M: Because<E, R> + Message<Error = R>,
 {
     #[inline]
     fn context(self, message: M) -> Result<T, M::Error> {
@@ -376,7 +376,7 @@ where
 
 impl<T, M> Context<T, M> for Option<T>
 where
-    M: IsMessage,
+    M: Message,
 {
     #[inline]
     fn context(self, message: M) -> Result<T, M::Error> {

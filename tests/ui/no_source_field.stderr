@@ -15,8 +15,8 @@ help: the trait `because::Context<T, M>` is conditionally implemented for `Resul
    |
    | / impl<T, E, M, R> Context<T, M> for Result<T, E>
    | | where
-   | |     M: Because<E, R> + IsMessage<Error = R>,
-   | |________-------------_______________________^
+   | |     M: Because<E, R> + Message<Error = R>,
+   | |________-------------_____________________^
    |          |
    |          unsatisfied requirement introduced here: `Message: because::__private0::Because<ParseIntError, Error>`
    = note: required for `Result<u32, ParseIntError>` to implement `because::Context<u32, Message>`
