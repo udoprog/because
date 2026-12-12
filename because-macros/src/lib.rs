@@ -210,6 +210,13 @@ pub fn derive_error(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// [manual](https://udoprog.github.io/because/#/manual/messages) for a
 /// walkthrough.
 ///
+/// Messages should provide context about what the library was doing when an
+/// error occurred—along with relevant inputs like a path, key, or value—leaving
+/// the underlying reason to [`Source`]. Short action phrases such as
+/// `"Reading {path}"` or `"Parsing port {0:?}"` compose cleanly in multi-layer
+/// error chains; when an error has no source, state the condition directly
+/// (such as `"Missing header"`).
+///
 /// Put `#[message("...")]` on every variant of an enum, or on a struct itself.
 /// The format string works like [`format!`] and reads the fields directly:
 ///
@@ -372,6 +379,7 @@ pub fn derive_error(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// [`Path`]: https://doc.rust-lang.org/std/path/struct.Path.html
 /// [`Path::display`]: https://doc.rust-lang.org/std/path/struct.Path.html#method.display
 /// [`PathBuf`]: https://doc.rust-lang.org/std/path/struct.PathBuf.html
+/// [`Source`]: macro@Source
 /// [`std::fmt`]: https://doc.rust-lang.org/std/fmt/index.html
 #[proc_macro_derive(Message, attributes(message))]
 pub fn derive_message(input: proc_macro::TokenStream) -> proc_macro::TokenStream {

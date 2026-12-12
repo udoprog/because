@@ -1,8 +1,68 @@
 # Why because?
 
 Most Rust crates reach for one of two error styles: an enum with `thiserror`, or
-a type-erased `anyhow::Error`. Both are great at what they do, and `because`
-sits in the space between them.
+a dynamic `anyhow::Error` container. Both are great at what they do, and
+`because` sits in the space between them.
+
+## Static error chains, like `anyhow` for libraries
+
+In an application, [`anyhow`] is the right choice: it is a dynamic container for
+any error chain, letting you layer `.context(...)` messages over whatever fails
+as an error unwinds up the call stack.
+
+Libraries usually cannot return `anyhow::Error`—callers expect a concrete, typed
+error they can inspect, compose, or use in `no_std`. `because` mimics `anyhow`'s
+pattern statically so that it is suitable for libraries. Instead of a dynamic
+container, your crate declares its error chain up front with two decoupled
+types: a `Message` for the context attached at each step, and a `Source` for the
+underlying causes. Because the two are separate, `.context(...)` works much like
+`anyhow`'s—pairing any declared message with any declared cause right where a
+call fails—while keeping everything concrete, inspectable, and private behind
+your `Error` struct.
+
+## Building chains across layers
+
+Like `anyhow`, a `because` error is not limited to a single message and cause.
+An error can reference itself as a variant in `Source` (with a boxed `source`
+field), letting higher-level functions attach their own typed context to a
+lower-level `Result<T, Error>`:
+
+```rust
+use std::path::{Path, PathBuf};
+
+#[derive(because::Error)]
+pub struct Error {
+    message: Message,
+    source: Option<Box<Source>>,
+}
+
+#[derive(because::Message)]
+pub(crate) enum Message {
+    #[message("Starting server")]
+    StartingServer,
+    #[message("Reading {0}")]
+    Reading(PathBuf),
+}
+
+#[derive(Debug, because::Source)]
+enum Source {
+    Io(io::Error),
+    Nested(Error),
+}
+
+fn read_config(path: &Path) -> Result<String, Error> {
+    std::fs::read_to_string(path).with_context(|| Message::Reading(path.to_owned()))
+}
+
+fn start_server() -> Result<(), Error> {
+    let _config = read_config(Path::new("config.toml")).context(Message::StartingServer)?;
+    Ok(())
+}
+```
+
+Walking `.source()` yields `"Starting server"` → `"Reading config.toml"` →
+`"No such file or directory"`—a multi-layer causal chain built entirely out of
+your crate's own static error type.
 
 ## The problem with coupling message and cause
 
@@ -85,12 +145,11 @@ dependency with its own error type, you add one variant to `Source`.
 
 * **Use [`thiserror`]** when callers need to `match` on specific failure
   variants, and each variant has its own distinct cause.
-* **Use [`anyhow`]** in applications where you want ad-hoc context strings and
-  don't want to declare an error type at all.
-* **Use `because`** when you want a concrete, typed `Error` struct (including in
-  libraries or `no_std`), many operations fail for the same few underlying
-  reasons, and you want to keep message and source details private while still
-  getting crisp call-site context.
+* **Use [`anyhow`]** in applications, where a dynamic container for any error
+  chain and ad-hoc context strings are the right choice.
+* **Use `because`** when you want `anyhow`-style `.context(...)` and multi-layer
+  error chains declared statically in a library (or `no_std`), with a concrete
+  `Error` struct that keeps message and source details private.
 
 [`thiserror`]: https://docs.rs/thiserror
 [`anyhow`]: https://docs.rs/anyhow

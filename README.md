@@ -17,11 +17,13 @@ operation once, declare each kind of cause once, and attach the message right
 where a call can fail.
 
 ```rust
+use std::path::Path;
 use because::Context;
 
 mod error {
     use std::io;
     use std::num::ParseIntError;
+    use std::path::PathBuf;
 
     #[derive(because::Error)]
     pub struct Error {
@@ -32,7 +34,7 @@ mod error {
     #[derive(because::Message)]
     pub(crate) enum Message {
         #[message("Reading {path}")]
-        Reading { path: &'static str },
+        Reading { path: PathBuf },
         #[message("Missing port")]
         MissingPort,
         #[message("Parsing port {0:?}")]
@@ -48,14 +50,19 @@ mod error {
 
 use error::{Error, Message};
 
-fn read_port(path: &'static str) -> Result<u16, Error> {
-    let config = std::fs::read_to_string(path).context(Message::Reading { path })?;
+fn read_port(path: &Path) -> Result<u16, Error> {
+    let config = std::fs::read_to_string(path)
+        .with_context(|| Message::Reading { path: path.to_owned() })?;
     parse_port(&config)
 }
 
 fn parse_port(config: &str) -> Result<u16, Error> {
-    let port = config.strip_prefix("port=").context(Message::MissingPort)?;
-    port.parse().context(Message::ParsingPort(port.to_owned()))
+    let port = config
+        .trim()
+        .strip_prefix("port=")
+        .context(Message::MissingPort)?;
+    port.parse()
+        .with_context(|| Message::ParsingPort(port.to_owned()))
 }
 ```
 
@@ -90,6 +97,10 @@ walkthrough.
   with the same `io::Error` without repeating a `source` field on every variant.
 * **Works on `Option` too.** Calling `.context(message)` on `None` produces an
   error with no source, and `Error::from(message)` builds one directly.
+* **Recursive error chains.** Include your own `Error` as a variant in `Source`
+  (with a boxed `source` field) so higher-level functions can wrap lower-level
+  `Result<T, Error>` calls with `.context(...)`, building multi-layer chains
+  within one static error type.
 * **Keep internals private.** Your `Error` struct can be `pub` while `Message`
   and `Source` stay private to your crate, so you can change them freely.
 * **It is still your struct.** Add extra fields (filled with `Default`), write
@@ -107,15 +118,21 @@ walkthrough.
 
 ## When to use `because`
 
+In applications, [`anyhow`] is the right choice: it is a dynamic container for
+any error chain, letting you layer `.context(...)` messages as errors bubble up
+without declaring an error type.
+
+**because** mimics that pattern statically so it is suitable for libraries. By
+decoupling `Message` from `Source`, a library declares its failure contexts and
+underlying causes up front as concrete types, pairs any message with any cause
+at the call site, and can reference its own `Error` inside `Source` to build
+multi-layer chains—all behind a single typed `Error` without type erasure or
+leaking internal variants.
+
 In [`thiserror`], the cause lives inside each variant, so every variant that has
 a source carries its own field and `#[from]` only works once per source type.
 That fits well when callers `match` on each variant and every variant has its
-own cause.
-
-**because** fits when many operations fail for the same few reasons and what
-matters is saying *which* operation failed and *why*, without leaking your
-internal error variants into the public API. See [Why because?][why-because] for
-a closer comparison.
+own cause. See [Why because?][why-because] for a closer comparison.
 
 <br>
 
@@ -128,6 +145,7 @@ a closer comparison.
 
 Without default features, the crate is `#![no_std]` and requires no allocator.
 
+[`anyhow`]: https://docs.rs/anyhow
 [`because::Context`]: https://docs.rs/because/latest/because/trait.Context.html
 [`Path::display`]: https://doc.rust-lang.org/std/path/struct.Path.html#method.display
 [`thiserror`]: https://docs.rs/thiserror

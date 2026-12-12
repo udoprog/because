@@ -85,9 +85,10 @@ let error = result.map_err(Source::Runtime).context(Message::Running)?;
 
 ## Nested errors
 
-An error can wrap itself as a source, letting you build a chain of `because`
-errors as you move up the call stack. Because the type is recursive, box the
-source field in `Error`:
+An error can reference itself as a source, letting you build a multi-layer chain
+of `because` errors as you move up the call stack—similar to `anyhow`, but
+statically typed. Because the type is recursive, box the source field in
+`Error`:
 
 ```rust
 #[derive(because::Error)]
@@ -107,7 +108,7 @@ Now a higher-level function can attach its own message to a lower-level
 `Result<T, Error>`:
 
 ```rust
-fn load_app(path: &str) -> Result<App, Error> {
+fn load_app(path: &Path) -> Result<App, Error> {
     let port = read_port(path).context(Message::LoadingApp)?;
     Ok(App { port })
 }

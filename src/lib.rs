@@ -11,6 +11,12 @@
 //! operation once, declare each kind of cause once, and attach the message
 //! right where a call can fail.
 //!
+//! Where [`anyhow`] is a dynamic container for any error chain in applications,
+//! `because` mimics that pattern statically so it is suitable for libraries:
+//! you declare your messages and causes as concrete types, attach context with
+//! `.context(...)`, and keep your internal variants private behind a single
+//! typed `Error`.
+//!
 //! **[Visit the site][site]** for a tour, or **[read the manual][manual]** for
 //! the full guide.
 //!
@@ -22,18 +28,21 @@
 //!
 //! * [`Error`] is the error struct your functions return, holding a `message`
 //!   and an optional `source`.
-//! * [`Message`] is an enum (or struct) with a format string for each thing
-//!   that can fail.
+//! * [`Message`] is an enum (or struct) describing what the library was doing
+//!   when a failure occurred—carrying context like a path, key, or input value
+//!   while leaving the underlying reason to [`Source`].
 //! * [`Source`] is an enum with one variant for each underlying cause.
 //!
 //! Then import [`Context`] to attach messages to any [`Result`] or [`Option`]:
 //!
 //! ```
+//! use std::path::Path;
 //! use because::Context;
 //!
 //! mod error {
 //!     use std::io;
 //!     use std::num::ParseIntError;
+//!     use std::path::PathBuf;
 //!
 //!     #[derive(because::Error)]
 //!     pub struct Error {
@@ -44,7 +53,7 @@
 //!     #[derive(because::Message)]
 //!     pub(crate) enum Message {
 //!         #[message("Reading {path}")]
-//!         Reading { path: &'static str },
+//!         Reading { path: PathBuf },
 //!         #[message("Missing port")]
 //!         MissingPort,
 //!         #[message("Parsing port {0:?}")]
@@ -60,14 +69,19 @@
 //!
 //! use error::{Error, Message};
 //!
-//! fn read_port(path: &'static str) -> Result<u16, Error> {
-//!     let config = std::fs::read_to_string(path).context(Message::Reading { path })?;
+//! fn read_port(path: &Path) -> Result<u16, Error> {
+//!     let config = std::fs::read_to_string(path)
+//!         .with_context(|| Message::Reading { path: path.to_owned() })?;
 //!     parse_port(&config)
 //! }
 //!
 //! fn parse_port(config: &str) -> Result<u16, Error> {
-//!     let port = config.strip_prefix("port=").context(Message::MissingPort)?;
-//!     port.parse().context(Message::ParsingPort(port.to_owned()))
+//!     let port = config
+//!         .trim()
+//!         .strip_prefix("port=")
+//!         .context(Message::MissingPort)?;
+//!     port.parse()
+//!         .with_context(|| Message::ParsingPort(port.to_owned()))
 //! }
 //!
 //! let error = parse_port("port=http").unwrap_err();
@@ -80,13 +94,65 @@
 //! assert_eq!(error.to_string(), "Missing port");
 //! assert!(std::error::Error::source(&error).is_none());
 //!
-//! let error = read_port("does/not/exist").unwrap_err();
+//! let error = read_port(Path::new("does/not/exist")).unwrap_err();
 //! assert_eq!(error.to_string(), "Reading does/not/exist");
 //! assert!(std::error::Error::source(&error).is_some());
 //! ```
 //!
 //! `Error` is public while `Message` and `Source` stay private to your crate,
 //! leaving you free to change them without breaking callers.
+//!
+//! <br>
+//!
+//! ## Chaining errors
+//!
+//! An error can reference itself in `Source` (with a boxed `source` field) so
+//! higher-level functions can wrap lower-level `Result<T, Error>` calls with
+//! `.context(...)`. This builds multi-layer error chains like [`anyhow`], while
+//! keeping the entire chain statically typed:
+//!
+//! ```
+//! use std::error::Error as _;
+//! use std::io;
+//! use std::path::{Path, PathBuf};
+//! use because::Context;
+//!
+//! #[derive(because::Error)]
+//! pub struct Error {
+//!     message: Message,
+//!     source: Option<Box<Source>>,
+//! }
+//!
+//! #[derive(because::Message)]
+//! pub(crate) enum Message {
+//!     #[message("Starting server")]
+//!     StartingServer,
+//!     #[message("Reading {0}")]
+//!     Reading(PathBuf),
+//! }
+//!
+//! #[derive(Debug, because::Source)]
+//! enum Source {
+//!     Io(io::Error),
+//!     Nested(Error),
+//! }
+//!
+//! fn read_config(path: &Path) -> Result<String, Error> {
+//!     std::fs::read_to_string(path).with_context(|| Message::Reading(path.to_owned()))
+//! }
+//!
+//! fn start() -> Result<(), Error> {
+//!     let _config = read_config(Path::new("does/not/exist")).context(Message::StartingServer)?;
+//!     Ok(())
+//! }
+//!
+//! let error = start().unwrap_err();
+//! assert_eq!(error.to_string(), "Starting server");
+//!
+//! let inner = error.source().unwrap();
+//! assert_eq!(inner.to_string(), "Reading does/not/exist");
+//! assert!(inner.source().unwrap().is::<io::Error>());
+//! ```
 //!
 //! <br>
 //!
@@ -174,6 +240,7 @@
 //! Without default features, the crate is `#![no_std]` and requires no
 //! allocator.
 //!
+//! [`anyhow`]: https://docs.rs/anyhow
 //! [`Error`]: macro@Error
 //! [`Message`]: macro@Message
 //! [`Path::display`]: https://doc.rust-lang.org/std/path/struct.Path.html#method.display

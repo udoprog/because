@@ -25,12 +25,15 @@ const DEMOS: &[Demo] = &[
         tab: "Context",
         title: "Attach what you were doing",
         about: "Call .context(...) on any Result or Option. A failing Result wraps its error in Source; a None becomes an Error with no source.",
-        code: r#"use because::Context;
+        code: r#"use std::path::Path;
+use because::Context;
 
-fn read_port(path: &'static str) -> Result<u16, Error> {
+fn read_port(path: &Path) -> Result<u16, Error> {
     let config = std::fs::read_to_string(path)
-        .context(Message::Reading { path })?;
-    let port = config.strip_prefix("port=")
+        .with_context(|| Message::Reading { path: path.to_owned() })?;
+    let port = config
+        .trim()
+        .strip_prefix("port=")
         .context(Message::MissingPort)?;
     port.parse()
         .with_context(|| Message::ParsingPort(port.to_owned()))
@@ -39,6 +42,32 @@ fn read_port(path: &'static str) -> Result<u16, Error> {
 // => Reading config.toml
 //    caused by: No such file or directory"#,
         chapter: ("getting-started", "Getting started"),
+    },
+    Demo {
+        tab: "Chaining",
+        title: "Errors can reference themselves",
+        about: "Include Error inside Source (with a boxed source field) so higher-level calls can wrap lower-level Results with .context(...), building static multi-layer chains like anyhow.",
+        code: r#"#[derive(because::Error)]
+pub struct Error {
+    message: Message,
+    source: Option<Box<Source>>,
+}
+
+#[derive(Debug, because::Source)]
+enum Source {
+    Io(std::io::Error),
+    Nested(Error),
+}
+
+fn load_app(path: &Path) -> Result<App, Error> {
+    let port = read_port(path).context(Message::LoadingApp)?;
+    Ok(App { port })
+}
+
+// => Loading app
+//    caused by: Reading config.toml
+//    caused by: No such file or directory"#,
+        chapter: ("sources#nested-errors", "Declaring sources"),
     },
     Demo {
         tab: "No source",
@@ -239,8 +268,8 @@ const HIGHLIGHTS: &[(&str, &str)] = &[
         "Add extra fields (initialized via Default), inherent inspection methods, or custom From conversions directly on Error.",
     ),
     (
-        "Nested error chains",
-        "Add Nested(Error) to Source with a boxed source field to wrap lower-level errors as you climb the call stack.",
+        "Self-referencing chains",
+        "Include Error itself inside Source (boxed) so higher-level functions can layer .context(...) over lower-level Results, mimicking anyhow statically.",
     ),
 ];
 
@@ -404,9 +433,10 @@ pub fn Home() -> Html {
                 <div class={class::ANATOMY}>
                     <div>
                         <p>
-                            { "Most crates don't want callers matching on every internal failure \
-                               variant, yet still want a concrete, typed Error struct instead of \
-                               opaque strings. Separating Error, Message and Source gives you both." }
+                            { "In applications, anyhow is the right choice as a dynamic container for \
+                               any error chain. because mimics that pattern statically for libraries: \
+                               decoupled Message and Source types let you declare your error chain up \
+                               front behind a concrete Error struct." }
                         </p>
                         <p>
                             { "Make Error public and keep Message and Source private to your crate. \

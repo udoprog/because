@@ -29,6 +29,7 @@ use because::Context;
 mod error {
     use std::io;
     use std::num::ParseIntError;
+    use std::path::PathBuf;
 
     #[derive(because::Error)]
     pub struct Error {
@@ -39,7 +40,7 @@ mod error {
     #[derive(because::Message)]
     pub(crate) enum Message {
         #[message("Reading {path}")]
-        Reading { path: &'static str },
+        Reading { path: PathBuf },
         #[message("Missing port")]
         MissingPort,
         #[message("Parsing port {0:?}")]
@@ -63,50 +64,62 @@ its public API.
 
 ## Attaching context
 
-Import [`because::Context`] and call `.context(...)` on any `Result` or
-`Option`:
+Import [`because::Context`] and call `.context(...)` or `.with_context(|| ...)`
+on any `Result` or `Option`:
 
 ```rust
-fn read_port(path: &'static str) -> Result<u16, Error> {
-    let config = std::fs::read_to_string(path).context(Message::Reading { path })?;
+use std::path::Path;
+
+fn read_port(path: &Path) -> Result<u16, Error> {
+    let config = std::fs::read_to_string(path)
+        .with_context(|| Message::Reading { path: path.to_owned() })?;
     parse_port(&config)
 }
 
 fn parse_port(config: &str) -> Result<u16, Error> {
-    let port = config.strip_prefix("port=").context(Message::MissingPort)?;
-    port.parse().context(Message::ParsingPort(port.to_owned()))
+    let port = config
+        .trim()
+        .strip_prefix("port=")
+        .context(Message::MissingPort)?;
+    port.parse()
+        .with_context(|| Message::ParsingPort(port.to_owned()))
 }
 ```
 
 Three things happen here:
 
 1. `std::fs::read_to_string(path)` returns `Result<String, io::Error>`.
-   Because `Source` has an `Io(io::Error)` variant, `.context(Message::Reading { path })`
-   wraps the `io::Error` in `Source::Io`, boxes it, and pairs it with the
-   message.
-2. `config.strip_prefix("port=")` returns `Option<&str>`. When it is `None`,
-   `.context(Message::MissingPort)` builds an `Error` with `source: None`.
+   Because `Source` has an `Io(io::Error)` variant, `.with_context(...)`
+   wraps the `io::Error` in `Source::Io`, boxes it, and pairs it with
+   `Message::Reading` (formatting `PathBuf` automatically without `.display()`).
+2. `config.trim().strip_prefix("port=")` returns `Option<&str>`. When it is
+   `None`, `.context(Message::MissingPort)` builds an `Error` with
+   `source: None`.
 3. `port.parse()` returns `Result<u16, ParseIntError>`. That matches
-   `Source::ParseInt`, so `.context(...)` pairs it with `Message::ParsingPort`.
+   `Source::ParseInt`, so `.with_context(...)` pairs it with
+   `Message::ParsingPort`.
 
 If `read_port` fails on a missing file:
 
 * `error.to_string()` is `"Reading config.toml"`.
 * `std::error::Error::source(&error)` is the original `io::Error`.
 
+Notice how each `Message` focuses on **what the library was doing** (including
+inputs like `path` or `port` that the underlying error doesn't carry) rather
+than repeating why it failed. See [Best practices](messages.md#best-practices)
+for more guidance on writing messages.
+
 ## Avoiding work on the happy path
 
-`.context(message)` evaluates `message` before checking whether the operation
-succeeded. When building the message allocates (like cloning a `String` or
-`PathBuf`), use `.with_context(|| ...)` instead so the closure only runs on
-`Err` or `None`:
+`.context(message)` evaluates `message` eagerly before checking whether the
+operation succeeded. That is fine for unit variants like `Message::MissingPort`
+or copyable fields. Whenever building the message allocates or clones (like
+`path.to_owned()` or `port.to_owned()`), use `.with_context(|| ...)` instead so
+the closure only runs on `Err` or `None`:
 
 ```rust
-fn parse_port(config: &str) -> Result<u16, Error> {
-    let port = config.strip_prefix("port=").context(Message::MissingPort)?;
-    port.parse()
-        .with_context(|| Message::ParsingPort(port.to_owned()))
-}
+let config = std::fs::read_to_string(path)
+    .with_context(|| Message::Reading { path: path.to_owned() })?;
 ```
 
 ## Constructing an error directly

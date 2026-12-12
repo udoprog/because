@@ -26,6 +26,40 @@ struct MissingUser {
 }
 ```
 
+## Best practices
+
+A good `Message` gives callers context about **what the library was doing** when
+the error occurred, and leaves **why it failed** to `Source`.
+
+* **Describe the operation, not the cause.** When wrapping a source error, write
+  what your code was trying to do (`"Reading {path}"`, `"Parsing port {0:?}"`,
+  `"Connecting to {host}"`) rather than restating the underlying error (`"I/O
+  error"`, `"Invalid number"`). The `source` already reports what went wrong
+  underneath, so the chain reads cleanly without duplicating information:
+
+  ```text
+  Starting server
+    caused by: Reading config.toml
+    caused by: No such file or directory
+  ```
+
+* **Include the details the source doesn't know.** Standard errors rarely carry
+  the inputs that triggered them—`io::Error` doesn't include the file path, and
+  `ParseIntError` doesn't say which setting or input failed to parse. Capturing
+  those values in your message turns a generic cause into an actionable error.
+* **Keep wording concise so chains stack cleanly.** Short present-participle
+  phrases (`"Starting server"`, `"Reading {path}"`, `"Decoding header"`) compose
+  well when errors reference themselves across layers, without stacking
+  repetitive `"Failed to ..."` prefixes at every step.
+* **State the condition directly when there is no source.** When a message is
+  used with `Option::context(...)` or `Error::from(message)` and has no
+  underlying cause, it stands on its own—say what was wrong directly
+  (`"Missing port"`, `"Expected {expected} bytes, got {actual}"`).
+* **Keep the happy path cheap.** Prefer copyable fields or `&'static str` when
+  practical; if constructing a message clones or allocates (such as `PathBuf` or
+  `String`), attach it with `.with_context(|| ...)` so the work only happens on
+  failure.
+
 ## Referencing fields
 
 Format strings refer directly to the fields of the variant or struct:
