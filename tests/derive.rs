@@ -628,6 +628,53 @@ fn no_from() {
     assert!(error.source().unwrap().is::<ParseIntError>());
 }
 
+/// Options can be combined in any way, and the arguments of the attributes can
+/// come from a macro.
+#[test]
+fn attribute_forms() {
+    macro_rules! declare {
+        ($format:literal, $string:expr, $option:ident, $value:expr, $meta:meta) => {
+            #[derive(because::Message)]
+            enum Message {
+                #[message($format, 1 + 1)]
+                Literal,
+                #[message($string)]
+                Expr,
+            }
+
+            #[derive(Debug, because::Source)]
+            enum Source {
+                #[source($option)]
+                Ident(u8),
+                #[source($value, no_from)]
+                Expr(u8),
+                #[source($meta)]
+                #[source(no_from)]
+                Meta(u8),
+            }
+        };
+    }
+
+    declare!("Literal {}", "Expr", debug, display, debug);
+
+    #[derive(because::Error)]
+    struct Error {
+        message: Message,
+        source: Option<Source>,
+    }
+
+    let error = fail(1u8).context(Message::Literal).unwrap_err();
+    assert_eq!(error.to_string(), "Literal 2");
+    assert_eq!(error.source().unwrap().to_string(), "1");
+    assert!(matches!(error.source, Some(Source::Ident(1))));
+
+    for source in [Source::Expr(2), Source::Meta(2)] {
+        let error = fail(source).context(Message::Expr).unwrap_err();
+        assert_eq!(error.to_string(), "Expr");
+        assert_eq!(error.source().unwrap().to_string(), "2");
+    }
+}
+
 #[test]
 fn raw_identifiers() {
     #[derive(because::Error)]

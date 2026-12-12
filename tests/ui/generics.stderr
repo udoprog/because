@@ -21,3 +21,42 @@ error: generic parameters are not supported
    |
 17 | enum Array<const N: usize> {
    |           ^^^^^^^^^^^^^^^^
+
+error: generic parameters are not supported
+  --> tests/ui/generics.rs:23:20
+   |
+23 | struct NoParameters<>;
+   |                    ^^
+
+error: `where` clauses are not supported
+  --> tests/ui/generics.rs:27:1
+   |
+27 | / where
+28 | |     u32: Copy,
+   | |______________^
+
+error: `where` clauses are not supported
+  --> tests/ui/generics.rs:36:1
+   |
+36 | / where
+37 | |     u32: Copy;
+   | |_____________^
+
+error: `where` clauses are not supported
+  --> tests/ui/generics.rs:41:1
+   |
+41 | where
+   | ^^^^^
+
+error: generic parameters are not supported
+  --> tests/ui/generics.rs:48:12
+   |
+48 | struct Both<T>(T)
+   |            ^^^
+
+error: `where` clauses are not supported
+  --> tests/ui/generics.rs:49:1
+   |
+49 | / where
+50 | |     T: std::fmt::Display;
+   | |________________________^

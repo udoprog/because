@@ -1,0 +1,27 @@
+error: a field can't have a default value, it's filled in with `Default::default()`
+ --> tests/ui/default_values.rs:4:18
+  |
+4 |     retries: u32 = 3,
+  |                  ^^^
+
+error: a field can't have a default value, it's filled in with `Default::default()`
+ --> tests/ui/default_values.rs:5:19
+  |
+5 |     attempts: u32 = 1 + 1,
+  |                   ^^^^^^^
+
+error[E0658]: default values on fields are experimental
+ --> tests/ui/default_values.rs:4:17
+  |
+4 |     retries: u32 = 3,
+  |                 ^^^^
+  |
+  = note: see issue #132162 <https://github.com/rust-lang/rust/issues/132162> for more information
+
+error[E0658]: default values on fields are experimental
+ --> tests/ui/default_values.rs:5:18
+  |
+5 |     attempts: u32 = 1 + 1,
+  |                  ^^^^^^^^
+  |
+  = note: see issue #132162 <https://github.com/rust-lang/rust/issues/132162> for more information

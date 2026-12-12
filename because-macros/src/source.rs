@@ -1,8 +1,26 @@
 use std::collections::HashMap;
 
-use proc_macro2::{Ident, Span, TokenStream};
+use proc_macro2::{Ident, Punct, Span, TokenStream, TokenTree};
 use quote::{ToTokens, quote, quote_spanned};
-use syn::{Data, DeriveInput, Error, Field, Fields, Result, Type, Variant};
+use syn::{Attribute, Data, DeriveInput, Fields, Type};
+
+use super::{ContextError, Ctxt};
+
+struct Model<'a> {
+    ident: &'a Ident,
+    variants: Vec<Variant<'a>>,
+}
+
+struct Variant<'a> {
+    name: &'a Ident,
+    ty: &'a Type,
+    options: Options,
+}
+
+struct Options {
+    kind: Kind,
+    from: bool,
+}
 
 /// How a source is turned into something which implements `Error`.
 #[derive(Clone, Copy)]
@@ -12,69 +30,22 @@ enum Kind {
     Display,
 }
 
-pub(super) fn expand(input: DeriveInput) -> Result<TokenStream> {
-    let ident = &input.ident;
+pub(super) fn expand(
+    cx: &Ctxt,
+    input: &DeriveInput,
+    tokens: &mut TokenStream,
+) -> Result<(), ContextError> {
+    let model = parse(cx, input)?;
+    cx.check()?;
+
+    let Model { ident, variants } = model;
     let error = Ident::new("error", Span::mixed_site());
     let source = Ident::new("source", Span::mixed_site());
 
-    let Data::Enum(data) = &input.data else {
-        return Err(Error::new_spanned(ident, "a source has to be an enum"));
-    };
+    let froms = variants.iter().filter(|variant| variant.options.from);
 
-    let mut arms = Vec::new();
-    let mut froms = Vec::new();
-    let mut types = HashMap::new();
-    let mut duplicates = Vec::new();
-    let mut errors = super::misplaced(&input.attrs, "source", "the variants, not the enum").err();
-
-    for variant in &data.variants {
-        let (ty, kind, from) = match parse(variant) {
-            Ok(parsed) => parsed,
-            Err(error) => {
-                super::push_error(&mut errors, error);
-                continue;
-            }
-        };
-
-        let name = &variant.ident;
-
-        let as_error = match kind {
-            Kind::Error => quote!(<#ty as ::because::__private::AsError>::as_error),
-            Kind::Debug => quote!(::because::__private::debug::<#ty>),
-            Kind::Display => quote!(::because::__private::display::<#ty>),
-        };
-
-        arms.push(quote!(Self::#name(#error) => #as_error(#error),));
-
-        if !from {
-            continue;
-        }
-
-        // Types can only be compared as they are written. For those which turn
-        // out to be the same anyway, the compiler reports conflicting
-        // implementations.
-        let written = ty.to_token_stream().to_string();
-
-        if let Some(first) = types.get(&written) {
-            let fields = &variant.fields;
-
-            duplicates.push(
-                Error::new_spanned(
-                    quote!(#name #fields),
-                    format!(
-                        "`{first}` has the same type, \
-                        so one of them has to be marked with #[source(no_from)]"
-                    ),
-                )
-                .into_compile_error(),
-            );
-
-            continue;
-        }
-
-        types.insert(written, name);
-
-        froms.push(quote_spanned! {super::located_at(ty)=>
+    let froms = froms.map(|Variant { name, ty, .. }| {
+        quote_spanned! {super::located_at(ty)=>
             #[automatically_derived]
             impl ::core::convert::From<#ty> for #ident {
                 #[inline]
@@ -82,21 +53,26 @@ pub(super) fn expand(input: DeriveInput) -> Result<TokenStream> {
                     Self::#name(#error)
                 }
             }
-        });
-    }
+        }
+    });
 
-    if let Some(error) = errors {
-        return Err(error);
-    }
-
-    let body = if arms.is_empty() {
+    let body = if variants.is_empty() {
         quote!(match *self {})
     } else {
+        let arms = variants.iter().map(|Variant { name, ty, options }| {
+            let as_error = match options.kind {
+                Kind::Error => quote!(<#ty as ::because::__private::AsError>::as_error),
+                Kind::Debug => quote!(::because::__private::debug::<#ty>),
+                Kind::Display => quote!(::because::__private::display::<#ty>),
+            };
+
+            quote!(Self::#name(#error) => #as_error(#error),)
+        });
+
         quote!(match self { #(#arms)* })
     };
 
-    Ok(quote! {
-        #(#duplicates)*
+    tokens.extend(quote! {
         #(#froms)*
 
         #[automatically_derived]
@@ -122,51 +98,168 @@ pub(super) fn expand(input: DeriveInput) -> Result<TokenStream> {
                 self
             }
         }
-    })
+    });
+
+    Ok(())
 }
 
-fn parse(variant: &Variant) -> Result<(&Type, Kind, bool)> {
+fn parse<'a>(cx: &Ctxt, input: &'a DeriveInput) -> Result<Model<'a>, ContextError> {
+    let ident = &input.ident;
+
+    for attr in super::attributes(&input.attrs, "source") {
+        let kind = super::kind(&input.data);
+        let message = format!("#[source] has to be on the variants, not the {kind}");
+        cx.error(attr, &message);
+    }
+
+    let Data::Enum(data) = &input.data else {
+        return Err(cx.error(ident, "a source has to be an enum"));
+    };
+
+    let mut variants = Vec::new();
+    let mut types = HashMap::new();
+
+    for variant in &data.variants {
+        // Otherwise it has been reported, and there are more variants.
+        let Ok(parsed) = parse_variant(cx, variant) else {
+            continue;
+        };
+
+        let Variant { name, ty, options } = &parsed;
+
+        if options.from {
+            // Types can only be compared as they are written. For those which
+            // turn out to be the same anyway, the compiler reports conflicting
+            // implementations.
+            let written = ty.to_token_stream().to_string();
+
+            if let Some(first) = types.get(&written) {
+                let fields = &variant.fields;
+                let message = format!(
+                    "`{first}` has the same type, \
+                    so one of them has to be marked with #[source(no_from)]"
+                );
+                cx.error(quote!(#name #fields), &message);
+            } else {
+                types.insert(written, *name);
+            }
+        }
+
+        variants.push(parsed);
+    }
+
+    Ok(Model { ident, variants })
+}
+
+fn parse_variant<'a>(cx: &Ctxt, variant: &'a syn::Variant) -> Result<Variant<'a>, ContextError> {
+    let name = &variant.ident;
+    let options = parse_options(cx, &variant.attrs);
+    let mut misplaced = None;
+
+    for field in &variant.fields {
+        for attr in super::attributes(&field.attrs, "source") {
+            misplaced = Some(cx.error(attr, "#[source] has to be on the variant, not its field"));
+        }
+    }
+
     let field = match &variant.fields {
         Fields::Unnamed(fields) if fields.unnamed.len() == 1 => fields.unnamed.first(),
         _ => None,
     };
 
-    let Some(Field { ty, attrs, .. }) = field else {
-        return Err(Error::new_spanned(
-            &variant.ident,
-            "a source variant must have exactly one unnamed field",
-        ));
+    let Some(field) = field else {
+        return Err(cx.error(name, "a source variant must have exactly one unnamed field"));
     };
 
-    super::misplaced(attrs, "source", "the variant, not its field")?;
+    match misplaced {
+        Some(error) => Err(error),
+        None => Ok(Variant {
+            name,
+            ty: &field.ty,
+            options: options?,
+        }),
+    }
+}
 
-    let mut kind = None;
-    let mut from = true;
+/// Parse the options in all of the `#[source(..)]` attributes on a variant.
+///
+/// This fails if something in them can't be understood. It could have been
+/// meant as any of the options.
+fn parse_options(cx: &Ctxt, attrs: &[Attribute]) -> Result<Options, ContextError> {
+    const EXPECTED: &str = "expected one of `debug`, `display`, or `no_from`";
 
-    for attr in &variant.attrs {
-        if !attr.path().is_ident("source") {
+    let mut debug = false;
+    let mut display = false;
+    let mut no_from = false;
+    let mut unclear = None;
+
+    for attr in super::attributes(attrs, "source") {
+        let Some(list) = super::arguments(attr) else {
+            let message = "expected options in parentheses, as in #[source(debug)]";
+            unclear = Some(cx.error(attr, message));
             continue;
-        }
+        };
 
-        attr.parse_nested_meta(|meta| {
-            let new = if meta.path.is_ident("debug") {
-                Kind::Debug
-            } else if meta.path.is_ident("display") {
-                Kind::Display
-            } else if meta.path.is_ident("no_from") {
-                from = false;
-                return Ok(());
-            } else {
-                return Err(meta.error("expected one of `debug`, `display`, or `no_from`"));
-            };
-
-            if kind.replace(new).is_some() {
-                return Err(meta.error("only one of `debug` and `display` can be used"));
+        for (option, comma) in split(list.tokens.clone()) {
+            if option.is_empty() {
+                unclear = Some(cx.error(comma, EXPECTED));
+                continue;
             }
 
-            Ok(())
-        })?;
+            let name = syn::parse2::<Ident>(option.clone()).map(|ident| ident.to_string());
+
+            let (seen, other) = match name.as_deref() {
+                Ok("debug") => (&mut debug, display),
+                Ok("display") => (&mut display, debug),
+                Ok("no_from") => (&mut no_from, false),
+                _ => {
+                    unclear = Some(cx.error(option, EXPECTED));
+                    continue;
+                }
+            };
+
+            if *seen {
+                cx.error(option, "this option has already been given");
+            } else if other {
+                cx.error(option, "only one of `debug` and `display` can be used");
+            }
+
+            *seen = true;
+        }
     }
 
-    Ok((ty, kind.unwrap_or(Kind::Error), from))
+    if let Some(error) = unclear {
+        return Err(error);
+    }
+
+    Ok(Options {
+        kind: match (debug, display) {
+            (true, _) => Kind::Debug,
+            (_, true) => Kind::Display,
+            _ => Kind::Error,
+        },
+        from: !no_from,
+    })
+}
+
+/// Split at the commas. The parsers in syn stop at the first error, but this
+/// makes it possible to go on with the next option.
+fn split(tokens: TokenStream) -> Vec<(TokenStream, Option<Punct>)> {
+    let mut items = Vec::new();
+    let mut item = TokenStream::new();
+
+    for token in tokens {
+        match token {
+            TokenTree::Punct(punct) if punct.as_char() == ',' => {
+                items.push((std::mem::take(&mut item), Some(punct)));
+            }
+            token => item.extend([token]),
+        }
+    }
+
+    if !item.is_empty() {
+        items.push((item, None));
+    }
+
+    items
 }

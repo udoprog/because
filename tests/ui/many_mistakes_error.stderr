@@ -1,0 +1,132 @@
+error: generic parameters are not supported
+ --> tests/ui/many_mistakes_error.rs:4:13
+  |
+4 | struct Error<T>
+  |             ^^^
+
+error: `where` clauses are not supported
+ --> tests/ui/many_mistakes_error.rs:5:1
+  |
+5 | / where
+6 | |     T: Copy,
+  | |____________^
+
+error: #[message] has to be on a field, not the struct
+ --> tests/ui/many_mistakes_error.rs:2:1
+  |
+2 | #[message("Failed")]
+  | ^^^^^^^^^^^^^^^^^^^^
+
+error: #[message] doesn't take arguments on a field
+ --> tests/ui/many_mistakes_error.rs:8:5
+  |
+8 |     #[message("Failed")]
+  |     ^^^^^^^^^^^^^^^^^^^^
+
+error: only one #[message] attribute can be used
+  --> tests/ui/many_mistakes_error.rs:11:5
+   |
+11 |     #[message]
+   |     ^^^^^^^^^^
+
+error: #[source] has to be on a field, not the struct
+ --> tests/ui/many_mistakes_error.rs:3:1
+  |
+3 | #[source]
+  | ^^^^^^^^^
+
+error: only one #[source] attribute can be used
+  --> tests/ui/many_mistakes_error.rs:13:5
+   |
+13 |     #[source(debug)]
+   |     ^^^^^^^^^^^^^^^^
+
+error: only one #[source] attribute can be used
+  --> tests/ui/many_mistakes_error.rs:14:5
+   |
+14 |     #[source = "cause"]
+   |     ^^^^^^^^^^^^^^^^^^^
+
+error: generic parameters are not supported
+  --> tests/ui/many_mistakes_error.rs:21:22
+   |
+21 | struct MissingMessage<T> {
+   |                      ^^^
+
+error: #[source] has to be on a field, not the struct
+  --> tests/ui/many_mistakes_error.rs:20:1
+   |
+20 | #[source(debug)]
+   | ^^^^^^^^^^^^^^^^
+
+error: #[source] doesn't take arguments on a field
+  --> tests/ui/many_mistakes_error.rs:22:5
+   |
+22 |     #[source(display)]
+   |     ^^^^^^^^^^^^^^^^^^
+
+error: only one #[source] attribute can be used
+  --> tests/ui/many_mistakes_error.rs:23:5
+   |
+23 |     #[source]
+   |     ^^^^^^^^^
+
+error: missing a field named `message` or marked with #[message]
+  --> tests/ui/many_mistakes_error.rs:21:8
+   |
+21 | struct MissingMessage<T> {
+   |        ^^^^^^^^^^^^^^
+
+error: generic parameters are not supported
+  --> tests/ui/many_mistakes_error.rs:30:13
+   |
+30 | struct Tuple<T>(#[message("Failed")] Message, #[source(debug)] T);
+   |             ^^^
+
+error: #[message] doesn't take arguments on a field
+  --> tests/ui/many_mistakes_error.rs:30:17
+   |
+30 | struct Tuple<T>(#[message("Failed")] Message, #[source(debug)] T);
+   |                 ^^^^^^^^^^^^^^^^^^^^
+
+error: #[source] has to be on a field, not the struct
+  --> tests/ui/many_mistakes_error.rs:29:1
+   |
+29 | #[source]
+   | ^^^^^^^^^
+
+error: #[source] doesn't take arguments on a field
+  --> tests/ui/many_mistakes_error.rs:30:47
+   |
+30 | struct Tuple<T>(#[message("Failed")] Message, #[source(debug)] T);
+   |                                               ^^^^^^^^^^^^^^^^
+
+error: an error must have named fields
+  --> tests/ui/many_mistakes_error.rs:30:8
+   |
+30 | struct Tuple<T>(#[message("Failed")] Message, #[source(debug)] T);
+   |        ^^^^^
+
+error: generic parameters are not supported
+  --> tests/ui/many_mistakes_error.rs:35:10
+   |
+35 | enum Enum<T> {
+   |          ^^^
+
+error: #[message] has to be on a field, not the enum
+  --> tests/ui/many_mistakes_error.rs:34:1
+   |
+34 | #[message]
+   | ^^^^^^^^^^
+
+error: #[source] has to be on a field, not the enum
+  --> tests/ui/many_mistakes_error.rs:33:1
+   |
+33 | #[source]
+   | ^^^^^^^^^
+
+error: an error has to be a struct
+  --> tests/ui/many_mistakes_error.rs:35:6
+   |
+35 | enum Enum<T> {
+   |      ^^^^

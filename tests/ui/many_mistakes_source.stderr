@@ -1,0 +1,120 @@
+error: generic parameters are not supported
+ --> tests/ui/many_mistakes_source.rs:4:12
+  |
+4 | enum Source<T>
+  |            ^^^
+
+error: `where` clauses are not supported
+ --> tests/ui/many_mistakes_source.rs:5:1
+  |
+5 | / where
+6 | |     T: Copy,
+  | |____________^
+
+error: #[source] has to be on the variants, not the enum
+ --> tests/ui/many_mistakes_source.rs:2:1
+  |
+2 | #[source(debug)]
+  | ^^^^^^^^^^^^^^^^
+
+error: #[source] has to be on the variants, not the enum
+ --> tests/ui/many_mistakes_source.rs:3:1
+  |
+3 | #[source]
+  | ^^^^^^^^^
+
+error: a source variant must have exactly one unnamed field
+ --> tests/ui/many_mistakes_source.rs:8:5
+  |
+8 |     Unit,
+  |     ^^^^
+
+error: expected options in parentheses, as in #[source(debug)]
+ --> tests/ui/many_mistakes_source.rs:9:5
+  |
+9 |     #[source]
+  |     ^^^^^^^^^
+
+error: expected one of `debug`, `display`, or `no_from`
+  --> tests/ui/many_mistakes_source.rs:10:14
+   |
+10 |     #[source(other, debug, "text", display)]
+   |              ^^^^^
+
+error: expected one of `debug`, `display`, or `no_from`
+  --> tests/ui/many_mistakes_source.rs:10:28
+   |
+10 |     #[source(other, debug, "text", display)]
+   |                            ^^^^^^
+
+error: only one of `debug` and `display` can be used
+  --> tests/ui/many_mistakes_source.rs:10:36
+   |
+10 |     #[source(other, debug, "text", display)]
+   |                                    ^^^^^^^
+
+error: #[source] has to be on the variant, not its field
+  --> tests/ui/many_mistakes_source.rs:11:10
+   |
+11 |     Many(#[source] u32, #[source(debug)] u32),
+   |          ^^^^^^^^^
+
+error: #[source] has to be on the variant, not its field
+  --> tests/ui/many_mistakes_source.rs:11:25
+   |
+11 |     Many(#[source] u32, #[source(debug)] u32),
+   |                         ^^^^^^^^^^^^^^^^
+
+error: a source variant must have exactly one unnamed field
+  --> tests/ui/many_mistakes_source.rs:11:5
+   |
+11 |     Many(#[source] u32, #[source(debug)] u32),
+   |     ^^^^
+
+error: expected one of `debug`, `display`, or `no_from`
+  --> tests/ui/many_mistakes_source.rs:12:14
+   |
+12 |     #[source(nofrom)]
+   |              ^^^^^^
+
+error: #[source] has to be on the variant, not its field
+  --> tests/ui/many_mistakes_source.rs:14:9
+   |
+14 |         #[source]
+   |         ^^^^^^^^^
+
+error: a source variant must have exactly one unnamed field
+  --> tests/ui/many_mistakes_source.rs:13:5
+   |
+13 |     Named {
+   |     ^^^^^
+
+error: `Read` has the same type, so one of them has to be marked with #[source(no_from)]
+  --> tests/ui/many_mistakes_source.rs:18:5
+   |
+18 |     Write(std::io::Error),
+   |     ^^^^^^^^^^^^^^^^^^^^^
+
+error: expected one of `debug`, `display`, or `no_from`
+  --> tests/ui/many_mistakes_source.rs:20:14
+   |
+20 |     #[source(nofrom)]
+   |              ^^^^^^
+
+error: generic parameters are not supported
+  --> tests/ui/many_mistakes_source.rs:26:14
+   |
+26 | struct Struct<T> {
+   |              ^^^
+
+error: #[source] has to be on the variants, not the struct
+  --> tests/ui/many_mistakes_source.rs:25:1
+   |
+25 | #[source(debug)]
+   | ^^^^^^^^^^^^^^^^
+
+error: a source has to be an enum
+  --> tests/ui/many_mistakes_source.rs:26:8
+   |
+26 | struct Struct<T> {
+   |        ^^^^^^

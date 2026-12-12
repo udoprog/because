@@ -1,0 +1,13 @@
+error: expected identifier, found keyword `unsafe`
+ --> tests/ui/unsupported_syntax.rs:4:5
+  |
+4 |     unsafe count: u32,
+  |     ^^^^^^
+
+error[E0658]: `unsafe` fields are experimental
+ --> tests/ui/unsupported_syntax.rs:4:5
+  |
+4 |     unsafe count: u32,
+  |     ^^^^^^
+  |
+  = note: see issue #132922 <https://github.com/rust-lang/rust/issues/132922> for more information

@@ -1,0 +1,65 @@
+error: expected a format string, as in #[message("...")]
+ --> tests/ui/message_format.rs:3:5
+  |
+3 |     #[message]
+  |     ^^^^^^^^^^
+
+error: expected a format string, as in #[message("...")]
+ --> tests/ui/message_format.rs:5:5
+  |
+5 |     #[message()]
+  |     ^^^^^^^^^^^^
+
+error: expected a format string, as in #[message("...")]
+ --> tests/ui/message_format.rs:7:5
+  |
+7 |     #[message = "Failed"]
+  |     ^^^^^^^^^^^^^^^^^^^^^
+
+error: expected a format string, as in #[message("...")]
+ --> tests/ui/message_format.rs:9:5
+  |
+9 |     #[message["Failed"]]
+  |     ^^^^^^^^^^^^^^^^^^^^
+
+error: expected a format string, as in #[message("...")]
+  --> tests/ui/message_format.rs:11:5
+   |
+11 |     #[message { "Failed" }]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^
+
+error: expected string literal
+  --> tests/ui/message_format.rs:13:15
+   |
+13 |     #[message(Failed)]
+   |               ^^^^^^
+
+error: expected string literal
+  --> tests/ui/message_format.rs:15:15
+   |
+15 |     #[message(b"Failed")]
+   |               ^^^^^^^^^
+
+error: expected string literal
+  --> tests/ui/message_format.rs:17:15
+   |
+17 |     #[message(concat!("Fai", "led"))]
+   |               ^^^^^^
+
+error: expected string literal
+  --> tests/ui/message_format.rs:19:15
+   |
+19 |     #[message(, 1)]
+   |               ^
+
+error: expected `,` after the format string
+  --> tests/ui/message_format.rs:21:24
+   |
+21 |     #[message("Failed" "twice")]
+   |                        ^^^^^^^
+
+error: expected string literal
+  --> tests/ui/message_format.rs:23:17
+   |
+23 |     #[r#message(1)]
+   |                 ^

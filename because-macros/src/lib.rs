@@ -9,9 +9,16 @@
 #![deny(missing_docs)]
 
 use proc_macro2::{Span, TokenStream};
+use quote::quote;
+use syn::ext::IdentExt;
 use syn::spanned::Spanned;
-use syn::{Attribute, DeriveInput, Error, Result, Type};
+use syn::{
+    Attribute, Data, DeriveInput, Generics, MacroDelimiter, Meta, MetaList, Type, WhereClause,
+};
 
+use self::ctxt::{ContextError, Ctxt};
+
+mod ctxt;
 mod error;
 mod message;
 mod source;
@@ -28,7 +35,10 @@ mod source;
 /// * Any other field is filled in with [`Default::default()`].
 ///
 /// Fields with other names are picked with the `#[message]` and `#[source]`
-/// attributes.
+/// attributes. Each is used on at most one field, and takes no arguments.
+///
+/// The struct can't have generic parameters or a `where` clause, and its fields
+/// can't have default values.
 ///
 /// It implements `Display`, `Debug`, [`core::error::Error`] and `From<Message>`
 /// for the struct, and makes the message usable with [`Context`]. Since the
@@ -177,7 +187,7 @@ mod source;
 /// [`Source`]: macro@Source
 #[proc_macro_derive(Error, attributes(message, source))]
 pub fn derive_error(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
-    expand(input, error::expand)
+    derive(input, error::expand)
 }
 
 /// Derive `Display` for a message. See the [crate documentation] for an
@@ -187,6 +197,8 @@ pub fn derive_error(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// The format string can refer to named fields by name, and to unnamed ones as
 /// `_0`, `_1`, and so on. Format arguments can follow the string, where fields
 /// are available as references.
+///
+/// The enum or struct can't have generic parameters or a `where` clause.
 ///
 /// # Examples
 ///
@@ -251,7 +263,7 @@ pub fn derive_error(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// [crate documentation]: https://docs.rs/because
 #[proc_macro_derive(Message, attributes(message))]
 pub fn derive_message(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
-    expand(input, message::expand)
+    derive(input, message::expand)
 }
 
 /// Derive the causes an error can have. See the [crate documentation] for an
@@ -266,6 +278,12 @@ pub fn derive_message(input: proc_macro::TokenStream) -> proc_macro::TokenStream
 /// * `#[source(display)]` reports the cause using its `Display` implementation.
 /// * `#[source(no_from)]` doesn't implement `From`, which is necessary when more
 ///   than one variant has the same type.
+///
+/// `no_from` can be combined with one of the others, as in
+/// `#[source(debug, no_from)]` or with an attribute for each. An option can only
+/// be given once.
+///
+/// The enum can't have generic parameters or a `where` clause.
 ///
 /// # Examples
 ///
@@ -391,48 +409,92 @@ pub fn derive_message(input: proc_macro::TokenStream) -> proc_macro::TokenStream
 /// [`Error::source`]: https://doc.rust-lang.org/core/error/trait.Error.html#method.source
 #[proc_macro_derive(Source, attributes(source))]
 pub fn derive_source(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
-    expand(input, source::expand)
+    derive(input, source::expand)
 }
 
-fn expand(
+/// Writes the code of a derive to the token stream. If anything in the input is
+/// wrong, it's reported to the context and nothing is written.
+type Expand = fn(&Ctxt, &DeriveInput, &mut TokenStream) -> Result<(), ContextError>;
+
+fn derive(input: proc_macro::TokenStream, expand: Expand) -> proc_macro::TokenStream {
+    let cx = Ctxt::default();
+    let mut tokens = TokenStream::new();
+
+    match try_derive(&cx, input, expand, &mut tokens) {
+        Ok(()) => tokens.into(),
+        Err(_) => cx.into_compile_error().into(),
+    }
+}
+
+fn try_derive(
+    cx: &Ctxt,
     input: proc_macro::TokenStream,
-    f: fn(DeriveInput) -> Result<TokenStream>,
-) -> proc_macro::TokenStream {
-    let result = syn::parse(input).and_then(|input: DeriveInput| {
-        if !input.generics.params.is_empty() {
-            return Err(Error::new_spanned(
-                input.generics,
-                "generic parameters are not supported",
-            ));
+    expand: Expand,
+    tokens: &mut TokenStream,
+) -> Result<(), ContextError> {
+    let input = syn::parse(input).map_err(|error| cx.report(error))?;
+    no_generics(cx, &input);
+    expand(cx, &input, tokens)?;
+    cx.check()
+}
+
+fn no_generics(cx: &Ctxt, input: &DeriveInput) {
+    // Written out, since `Generics` is printed as nothing if it's empty.
+    let Generics {
+        lt_token,
+        params,
+        gt_token,
+        where_clause,
+    } = &input.generics;
+
+    if lt_token.is_some() {
+        cx.error(
+            quote!(#lt_token #params #gt_token),
+            "generic parameters are not supported",
+        );
+    }
+
+    if let Some(WhereClause {
+        where_token,
+        predicates,
+    }) = where_clause
+    {
+        cx.error(
+            quote!(#where_token #predicates),
+            "`where` clauses are not supported",
+        );
+    }
+}
+
+/// The attributes called `name`. Any others belong to someone else.
+fn attributes<'a>(attrs: &'a [Attribute], name: &str) -> impl Iterator<Item = &'a Attribute> {
+    attrs.iter().filter(move |attr| {
+        let ident = attr.path().get_ident();
+        ident.is_some_and(|ident| ident.unraw() == name)
+    })
+}
+
+/// The tokens in `#[name(..)]`, if there are any.
+fn arguments(attr: &Attribute) -> Option<&MetaList> {
+    match &attr.meta {
+        Meta::List(list) if matches!(list.delimiter, MacroDelimiter::Paren(..)) => {
+            Some(list).filter(|list| !list.tokens.is_empty())
         }
+        _ => None,
+    }
+}
 
-        f(input)
-    });
-
-    result.unwrap_or_else(Error::into_compile_error).into()
+/// What an item is called in errors.
+fn kind(data: &Data) -> &'static str {
+    match data {
+        Data::Struct(..) => "struct",
+        Data::Enum(..) => "enum",
+        Data::Union(..) => "union",
+    }
 }
 
 /// The span for generated code which is reported at `ty` if it doesn't compile.
 /// Names in it resolve like those in `quote!`.
 fn located_at(ty: &Type) -> Span {
     Span::call_site().located_at(ty.span())
-}
-
-/// Report an attribute called `name` where it would otherwise be ignored.
-fn misplaced(attrs: &[Attribute], name: &str, expected: &str) -> Result<()> {
-    match attrs.iter().find(|attr| attr.path().is_ident(name)) {
-        Some(attr) => Err(Error::new_spanned(
-            attr,
-            format!("#[{name}] has to be on {expected}"),
-        )),
-        None => Ok(()),
-    }
-}
-
-/// Accumulate an error, so that more than one can be reported at a time.
-fn push_error(errors: &mut Option<Error>, error: Error) {
-    match errors {
-        Some(errors) => errors.combine(error),
-        None => *errors = Some(error),
-    }
 }
