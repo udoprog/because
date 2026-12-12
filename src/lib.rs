@@ -350,9 +350,9 @@ where
         F: FnOnce() -> M;
 }
 
-impl<T, E, M> Context<T, M> for Result<T, E>
+impl<T, E, M, R> Context<T, M> for Result<T, E>
 where
-    M: Because<E>,
+    M: Because<E, R> + IsMessage<Error = R>,
 {
     #[inline]
     fn context(self, message: M) -> Result<T, M::Error> {

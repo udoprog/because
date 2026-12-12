@@ -8,8 +8,9 @@
 
 #![deny(missing_docs)]
 
-use proc_macro2::TokenStream;
-use syn::{DeriveInput, Error, Result};
+use proc_macro2::{Span, TokenStream};
+use syn::spanned::Spanned;
+use syn::{DeriveInput, Error, Result, Type};
 
 mod error;
 mod message;
@@ -409,6 +410,12 @@ fn expand(
     });
 
     result.unwrap_or_else(Error::into_compile_error).into()
+}
+
+/// The span for generated code which is reported at `ty` if it doesn't compile.
+/// Names in it resolve like those in `quote!`.
+fn located_at(ty: &Type) -> Span {
+    Span::call_site().located_at(ty.span())
 }
 
 /// Accumulate an error, so that more than one can be reported at a time.

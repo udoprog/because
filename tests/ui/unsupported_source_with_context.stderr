@@ -6,16 +6,20 @@ error[E0277]: the trait bound `Source: From<ParseIntError>` is not satisfied
    |
 help: the trait `From<ParseIntError>` is not implemented for `Source`
       but trait `From<std::fmt::Error>` is implemented for it
-  --> tests/ui/unsupported_source_with_context.rs:13:17
+  --> tests/ui/unsupported_source_with_context.rs:15:9
    |
 13 | #[derive(Debug, because::Source)]
-   |                 ^^^^^^^^^^^^^^^
+   |                 --------------- in this derive macro expansion
+14 | enum Source {
+15 |     Fmt(std::fmt::Error),
+   |         ^^^
    = help: for that trait implementation, expected `std::fmt::Error`, found `ParseIntError`
-note: required for `Message` to implement `because::__private::Because<ParseIntError>`
+   = note: required for `Option<Box<Source>>` to implement `because::__private::Fill<ParseIntError>`
+note: required for `Message` to implement `because::__private::Because<ParseIntError, Error>`
   --> tests/ui/unsupported_source_with_context.rs:5:14
    |
  3 | #[derive(because::Error)]
-   |          -------------- type parameter would need to implement `because::__private::Because<ParseIntError>`
+   |          -------------- type parameter would need to implement `because::__private::Because<ParseIntError, Error>`
  4 | struct Error {
  5 |     message: Message,
    |              ^^^^^^^

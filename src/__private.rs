@@ -18,9 +18,18 @@ pub trait Message: Sized {
     fn into_error(self) -> Self::Error;
 }
 
-/// A message which can be caused by `E`. Implemented by `derive(Error)`.
-pub trait Because<E>: Message {
-    fn because(self, error: E) -> Self::Error;
+/// A message which can be caused by `E`, which makes it the error `T`.
+/// Implemented by `derive(Error)`.
+///
+/// `T` is a parameter so that using a message in two errors only conflicts once,
+/// in [`Message`].
+#[diagnostic::on_unimplemented(
+    message = "`{E}` can't be the source of `{Self}`",
+    label = "can't have a source",
+    note = "the message has to belong to an error with a `source` field"
+)]
+pub trait Because<E, T>: Message {
+    fn because(self, cause: E) -> T;
 }
 
 /// An enum of sources. Implemented by `derive(Source)`.
@@ -29,7 +38,7 @@ pub trait Because<E>: Message {
     label = "not a source",
     note = "a source has to be an enum with `#[derive(because::Source)]`"
 )]
-pub trait Source: Sized {
+pub trait Source: Sized + 'static {
     fn as_error(&self) -> &(dyn Error + 'static);
 }
 
@@ -40,34 +49,42 @@ pub trait Source: Sized {
     note = "the field has to be `Option<Source>` or `Option<Box<Source>>`, where `Source` is an enum with `#[derive(because::Source)]`"
 )]
 pub trait Slot {
-    type Source: Source;
-
     fn empty() -> Self;
 
-    fn filled(source: Self::Source) -> Self;
-
-    fn get(&self) -> Option<&Self::Source>;
+    fn source(&self) -> Option<&(dyn Error + 'static)>;
 }
 
 impl<S> Slot for Option<S>
 where
     S: Store,
 {
-    type Source = S::Source;
-
     #[inline]
     fn empty() -> Self {
         None
     }
 
     #[inline]
-    fn filled(source: Self::Source) -> Self {
-        Some(S::store(source))
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        Some(self.as_ref()?.load().as_error())
     }
+}
 
+/// A slot which can be filled with a source made from `E`.
+///
+/// Bounds on this don't name the source, since a projection in the bounds of an
+/// implementation is reported at the derive if it can't be resolved.
+pub trait Fill<E> {
+    fn fill(cause: E) -> Self;
+}
+
+impl<S, E> Fill<E> for Option<S>
+where
+    S: Store,
+    S::Source: From<E>,
+{
     #[inline]
-    fn get(&self) -> Option<&Self::Source> {
-        self.as_ref().map(S::load)
+    fn fill(cause: E) -> Self {
+        Some(S::store(S::Source::from(cause)))
     }
 }
 
@@ -104,24 +121,36 @@ where
     }
 }
 
-#[inline]
-pub fn source<S>(slot: &S) -> Option<&(dyn Error + 'static)>
+/// A cause which is an error itself.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not an error",
+    label = "doesn't implement `Error`",
+    note = "use `#[source(debug)]` or `#[source(display)]` on the variant to report it using `Debug` or `Display` instead"
+)]
+pub trait AsError {
+    fn as_error(&self) -> &(dyn Error + 'static);
+}
+
+#[diagnostic::do_not_recommend]
+impl<T> AsError for T
 where
-    S: Slot,
-    S::Source: 'static,
+    T: Error + 'static,
 {
-    Some(slot.get()?.as_error())
+    #[inline]
+    fn as_error(&self) -> &(dyn Error + 'static) {
+        self
+    }
 }
 
 macro_rules! adapter {
-    ($(#[$meta:meta])* $name:ident, $trait:ident) => {
+    ($(#[$meta:meta])* $name:ident, $as:ident, $trait:ident) => {
         $(#[$meta])*
         #[repr(transparent)]
-        pub struct $name<T>(T);
+        struct $name<T>(T);
 
         impl<T> $name<T> {
             #[inline]
-            pub fn new(value: &T) -> &Self {
+            fn new(value: &T) -> &Self {
                 // SAFETY: The type is a transparent wrapper around `T`, so a
                 // reference to one is a valid reference to the other.
                 unsafe { &*(value as *const T).cast::<Self>() }
@@ -149,17 +178,25 @@ macro_rules! adapter {
         }
 
         impl<T> Error for $name<T> where T: fmt::$trait {}
+
+        #[inline]
+        pub fn $as<T>(value: &T) -> &(dyn Error + 'static)
+        where
+            T: fmt::$trait + 'static,
+        {
+            $name::new(value)
+        }
     };
 }
 
 adapter! {
     /// Makes an error out of something which only implements `Debug`.
-    DebugError, Debug
+    DebugError, debug, Debug
 }
 
 adapter! {
     /// Makes an error out of something which only implements `Display`.
-    DisplayError, Display
+    DisplayError, display, Display
 }
 
 /// Debug something as the string that it displays as.

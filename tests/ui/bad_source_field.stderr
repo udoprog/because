@@ -1,8 +1,8 @@
 error[E0277]: `Source` can't be used to store the source of an error
-  --> tests/ui/bad_source_field.rs:1:10
+  --> tests/ui/bad_source_field.rs:4:13
    |
- 1 | #[derive(because::Error)]
-   |          ^^^^^^^^^^^^^^ can't store a source
+ 4 |     source: Source,
+   |             ^^^^^^ can't store a source
    |
 help: the trait `because::__private::Slot` is not implemented for `Source`
   --> tests/ui/bad_source_field.rs:22:1
@@ -17,13 +17,12 @@ help: the trait `because::__private::Slot` is implemented for `Option<S>`
    | | where
    | |     S: Store,
    | |_____________^
-   = note: this error originates in the derive macro `because::Error` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0277]: `std::fmt::Error` is not a source
-  --> tests/ui/bad_source_field.rs:7:10
+  --> tests/ui/bad_source_field.rs:10:13
    |
- 7 | #[derive(because::Error)]
-   |          ^^^^^^^^^^^^^^ not a source
+10 |     source: Option<std::fmt::Error>,
+   |             ^^^^^^^^^^^^^^^^^^^^^^^ not a source
    |
    = help: the trait `because::__private::Store` is not implemented for `std::fmt::Error`
    = note: a source has to be an enum with `#[derive(because::Source)]`, or a `Box` containing one
@@ -40,62 +39,4 @@ help: the following other types implement trait `because::__private::Store`
    | |     S: Source,
    | |______________^ `Box<S>`
    = note: required for `Option<std::fmt::Error>` to implement `because::__private::Slot`
-   = note: this error originates in the derive macro `because::Error` which comes from the expansion of the derive macro `because::Source` (in Nightly builds, run with -Z macro-backtrace for more info)
-
-error[E0277]: `Source` can't be used to store the source of an error
-  --> tests/ui/bad_source_field.rs:1:10
-   |
- 1 | #[derive(because::Error)]
-   |          ^^^^^^^^^^^^^^ can't store a source
-   |
-help: the trait `because::__private::Slot` is not implemented for `Source`
-  --> tests/ui/bad_source_field.rs:22:1
-   |
-22 | enum Source {
-   | ^^^^^^^^^^^
-   = note: the field has to be `Option<Source>` or `Option<Box<Source>>`, where `Source` is an enum with `#[derive(because::Source)]`
-help: the trait `because::__private::Slot` is implemented for `Option<S>`
-  --> src/__private.rs
-   |
-   | / impl<S> Slot for Option<S>
-   | | where
-   | |     S: Store,
-   | |_____________^
-note: required by a bound in `because::__private::source`
-  --> src/__private.rs
-   |
-   | pub fn source<S>(slot: &S) -> Option<&(dyn Error + 'static)>
-   | where
-   |     S: Slot,
-   |        ^^^^ required by this bound in `source`
-   = note: this error originates in the derive macro `because::Error` (in Nightly builds, run with -Z macro-backtrace for more info)
-
-error[E0277]: `std::fmt::Error` is not a source
-  --> tests/ui/bad_source_field.rs:7:10
-   |
- 7 | #[derive(because::Error)]
-   |          ^^^^^^^^^^^^^^ not a source
-   |
-   = help: the trait `because::__private::Store` is not implemented for `std::fmt::Error`
-   = note: a source has to be an enum with `#[derive(because::Source)]`, or a `Box` containing one
-help: the following other types implement trait `because::__private::Store`
-  --> tests/ui/bad_source_field.rs:21:17
-   |
-21 |   #[derive(Debug, because::Source)]
-   |                   ^^^^^^^^^^^^^^^ `Source`
-   |
-  ::: src/__private.rs
-   |
-   | / impl<S> Store for Box<S>
-   | | where
-   | |     S: Source,
-   | |______________^ `Box<S>`
-   = note: required for `Option<std::fmt::Error>` to implement `because::__private::Slot`
-note: required by a bound in `because::__private::source`
-  --> src/__private.rs
-   |
-   | pub fn source<S>(slot: &S) -> Option<&(dyn Error + 'static)>
-   | where
-   |     S: Slot,
-   |        ^^^^ required by this bound in `source`
-   = note: this error originates in the derive macro `because::Error` which comes from the expansion of the derive macro `because::Source` (in Nightly builds, run with -Z macro-backtrace for more info)
+   = note: this error originates in the derive macro `because::Source` (in Nightly builds, run with -Z macro-backtrace for more info)

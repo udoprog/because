@@ -1,0 +1,100 @@
+error[E0277]: `&str` is not the message of an error
+ --> tests/ui/not_a_message.rs:4:40
+  |
+4 |     let _ = "x".parse::<u32>().context("Failed");
+  |                                ------- ^^^^^^^^ not the message of an error
+  |                                |
+  |                                required by a bound introduced by this call
+  |
+  = help: the trait `because::__private::Message` is not implemented for `&str`
+  = note: a message has to be used in a struct with `#[derive(because::Error)]`
+note: required by a bound in `context`
+ --> src/lib.rs
+  |
+  | pub trait Context<T, M>
+  | where
+  |     M: IsMessage,
+  |        ^^^^^^^^^ required by this bound in `Context::context`
+...
+  |     fn context(self, message: M) -> Result<T, M::Error>;
+  |
+
+error[E0277]: `ParseIntError` can't be the source of `&str`
+ --> tests/ui/not_a_message.rs:4:32
+  |
+4 |     let _ = "x".parse::<u32>().context("Failed");
+  |                                ^^^^^^^ can't have a source
+  |
+  = help: the trait `because::__private::Because<ParseIntError, _>` is not implemented for `&str`
+  = note: the message has to belong to an error with a `source` field
+help: the trait `because::Context<T, M>` is conditionally implemented for `Result<T, E>`
+ --> src/lib.rs
+  |
+  | / impl<T, E, M, R> Context<T, M> for Result<T, E>
+  | | where
+  | |     M: Because<E, R> + IsMessage<Error = R>,
+  | |________-------------___--------------------^
+  |          |               |
+  |          |               unsatisfied requirement introduced here: `&str: because::__private::Message`
+  |          unsatisfied requirement introduced here: `&str: because::__private::Because<ParseIntError, _>`
+  = note: required for `Result<u32, ParseIntError>` to implement `because::Context<u32, &str>`
+
+error[E0277]: `&str` is not the message of an error
+ --> tests/ui/not_a_message.rs:5:32
+  |
+5 |     let _ = "x".parse::<u32>().with_context(|| "Failed");
+  |                                ^^^^^^^^^^^^ not the message of an error
+  |
+  = help: the trait `because::__private::Message` is not implemented for `&str`
+  = note: a message has to be used in a struct with `#[derive(because::Error)]`
+note: required by a bound in `with_context`
+ --> src/lib.rs
+  |
+  | pub trait Context<T, M>
+  | where
+  |     M: IsMessage,
+  |        ^^^^^^^^^ required by this bound in `Context::with_context`
+...
+  |     fn with_context<F>(self, message: F) -> Result<T, M::Error>
+  |
+
+error[E0277]: `ParseIntError` can't be the source of `&str`
+ --> tests/ui/not_a_message.rs:5:32
+  |
+5 |     let _ = "x".parse::<u32>().with_context(|| "Failed");
+  |                                ^^^^^^^^^^^^ can't have a source
+  |
+  = help: the trait `because::__private::Because<ParseIntError, _>` is not implemented for `&str`
+  = note: the message has to belong to an error with a `source` field
+help: the trait `because::Context<T, M>` is conditionally implemented for `Result<T, E>`
+ --> src/lib.rs
+  |
+  | / impl<T, E, M, R> Context<T, M> for Result<T, E>
+  | | where
+  | |     M: Because<E, R> + IsMessage<Error = R>,
+  | |________-------------___--------------------^
+  |          |               |
+  |          |               unsatisfied requirement introduced here: `&str: because::__private::Message`
+  |          unsatisfied requirement introduced here: `&str: because::__private::Because<ParseIntError, _>`
+  = note: required for `Result<u32, ParseIntError>` to implement `because::Context<u32, &str>`
+
+error[E0277]: `&str` is not the message of an error
+ --> tests/ui/not_a_message.rs:6:33
+  |
+6 |     let _ = None::<u32>.context("Failed");
+  |                         ------- ^^^^^^^^ not the message of an error
+  |                         |
+  |                         required by a bound introduced by this call
+  |
+  = help: the trait `because::__private::Message` is not implemented for `&str`
+  = note: a message has to be used in a struct with `#[derive(because::Error)]`
+note: required by a bound in `context`
+ --> src/lib.rs
+  |
+  | pub trait Context<T, M>
+  | where
+  |     M: IsMessage,
+  |        ^^^^^^^^^ required by this bound in `Context::context`
+...
+  |     fn context(self, message: M) -> Result<T, M::Error>;
+  |

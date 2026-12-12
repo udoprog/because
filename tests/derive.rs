@@ -202,6 +202,69 @@ fn custom_fields() {
     );
 }
 
+/// The type of a field can refer to the error as `Self`, also where the message
+/// is what's being implemented for.
+#[test]
+fn self_field() {
+    #[derive(because::Error)]
+    struct Error {
+        message: Message,
+        source: Option<Source>,
+        related: Option<Box<Self>>,
+    }
+
+    #[derive(because::Message)]
+    #[message("Failed")]
+    struct Message;
+
+    #[derive(Debug, because::Source)]
+    enum Source {
+        Fmt(fmt::Error),
+    }
+
+    let mut error = Error::from(Message);
+    error.related = Some(Box::new(fail(fmt::Error).context(Message).unwrap_err()));
+    assert!(error.source().is_none());
+    assert!(error.related.unwrap().source().is_some());
+}
+
+/// Allowing a deprecated type where it's used has to be enough.
+#[test]
+fn deprecated_types() {
+    #[deprecated]
+    #[derive(Debug, Default)]
+    struct Old;
+
+    #[allow(deprecated)]
+    #[derive(because::Error)]
+    struct Error {
+        message: Message,
+        source: Option<Source>,
+        #[allow(dead_code)]
+        old: Old,
+    }
+
+    #[derive(because::Message)]
+    #[message("Failed")]
+    struct Message;
+
+    #[allow(deprecated)]
+    #[derive(Debug, because::Source)]
+    enum Source {
+        #[source(debug, no_from)]
+        #[allow(dead_code)]
+        Old(Old),
+        Fmt(fmt::Error),
+    }
+
+    let error = fail(fmt::Error).context(Message).unwrap_err();
+    assert!(error.source().unwrap().is::<fmt::Error>());
+    assert_eq!(
+        format!("{error:?}"),
+        "Error { message: \"Failed\", source: Some(Fmt(Error)), old: Old }"
+    );
+}
+
 #[test]
 fn uninhabited() {
     #[derive(because::Error)]

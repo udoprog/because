@@ -1,0 +1,75 @@
+error[E0277]: `Source` doesn't implement `Debug`
+  --> tests/ui/bad_fields.rs:4:13
+   |
+ 1 | #[derive(because::Error)]
+   |          -------------- in this derive macro expansion
+...
+ 4 |     source: Option<Source>,
+   |             ^^^^^^ the trait `Debug` is not implemented for `Source`
+   |
+help: the trait `Debug` is conditionally implemented for `Option<T>`
+  --> $RUST/core/src/option.rs
+   |
+   | #[derive(Copy, Debug, Hash)]
+   |                ^^^^^
+...
+   | pub enum Option<T> {
+   |                 - unsatisfied requirement introduced here: `Source: Debug`
+   = note: required for `Option<Source>` to implement `Debug`
+   = note: required for the cast from `&Option<Source>` to `&dyn Debug`
+help: consider annotating `Source` with `#[derive(Debug)]`
+   |
+29 + #[derive(Debug)]
+30 | enum Source {
+   |
+
+error[E0277]: the trait bound `Extra: Default` is not satisfied
+  --> tests/ui/bad_fields.rs:10:12
+   |
+10 |     extra: Extra,
+   |            ^^^^^ the trait `Default` is not implemented for `Extra`
+   |
+help: consider annotating `Extra` with `#[derive(Default)]`
+   |
+34 + #[derive(Default)]
+35 | struct Extra;
+   |
+
+error[E0277]: `C` doesn't implement `std::fmt::Display`
+  --> tests/ui/bad_fields.rs:15:14
+   |
+15 |     message: C,
+   |              ^ unsatisfied trait bound
+   |
+help: the trait `std::fmt::Display` is not implemented for `C`
+  --> tests/ui/bad_fields.rs:26:1
+   |
+26 | struct C;
+   | ^^^^^^^^
+
+error[E0277]: `C` doesn't implement `std::fmt::Display`
+  --> tests/ui/bad_fields.rs:15:14
+   |
+13 | #[derive(because::Error)]
+   |          -------------- in this derive macro expansion
+14 | struct NotDisplay {
+15 |     message: C,
+   |              ^ unsatisfied trait bound
+   |
+help: the trait `std::fmt::Display` is not implemented for `C`
+  --> tests/ui/bad_fields.rs:26:1
+   |
+26 | struct C;
+   | ^^^^^^^^
+help: the trait `Debug` is conditionally implemented for `because::__private::Quoted<'_, T>`
+  --> src/__private.rs
+   |
+   | / impl<T> fmt::Debug for Quoted<'_, T>
+   | | where
+   | |     T: fmt::Display,
+   | |________------------^
+   |          |
+   |          unsatisfied requirement introduced here: `C: std::fmt::Display`
+   = note: required for `because::__private::Quoted<'_, C>` to implement `Debug`
+   = note: required for the cast from `&because::__private::Quoted<'_, C>` to `&dyn Debug`
+   = note: this error originates in the derive macro `because::Error` (in Nightly builds, run with -Z macro-backtrace for more info)

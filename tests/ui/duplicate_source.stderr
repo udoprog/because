@@ -1,0 +1,11 @@
+error: `Read` has the same type, so one of them has to be marked with #[source(no_from)]
+  --> tests/ui/duplicate_source.rs:16:5
+   |
+16 |     Write(std::io::Error),
+   |     ^^^^^^^^^^^^^^^^^^^^^
+
+error: `Text` has the same type, so one of them has to be marked with #[source(no_from)]
+  --> tests/ui/duplicate_source.rs:20:5
+   |
+20 |     OtherText(String),
+   |     ^^^^^^^^^^^^^^^^^

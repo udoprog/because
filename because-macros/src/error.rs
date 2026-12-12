@@ -1,5 +1,5 @@
 use proc_macro2::{Span, TokenStream};
-use quote::quote;
+use quote::{quote, quote_spanned};
 use syn::ext::IdentExt;
 use syn::spanned::Spanned;
 use syn::{Data, DeriveInput, Error, Field, Fields, Ident, Result};
@@ -35,81 +35,89 @@ pub(super) fn expand(input: DeriveInput) -> Result<TokenStream> {
         ));
     }
 
-    let rest = fields
-        .iter()
-        .flat_map(|field| &field.ident)
-        .filter(|&field| field != message && source.is_none_or(|(source, _)| field != source))
-        .collect::<Vec<_>>();
+    let from = Ident::new("message", Span::mixed_site());
 
-    let debug = fields.iter().flat_map(|field| &field.ident).map(|field| {
-        let name = field.unraw().to_string();
+    let init = fields.iter().filter_map(|Field { ident, ty, .. }| {
+        let field = ident.as_ref()?;
+        let span = super::located_at(ty);
 
-        if field == message {
-            quote!(.field(#name, &::because::__private::Quoted(&self.#field)))
+        Some(if field == message {
+            quote!(#field: #from)
+        } else if source.is_some_and(|(source, _)| field == source) {
+            quote_spanned!(span=> #field: <#ty as ::because::__private::Slot>::empty())
         } else {
-            quote!(.field(#name, &self.#field))
-        }
+            quote_spanned!(span=> #field: <#ty as ::core::default::Default>::default())
+        })
     });
 
-    let empty = source.map(|(source, _)| quote!(#source: ::because::__private::Slot::empty(),));
+    let debug = fields.iter().filter_map(|Field { ident, ty, .. }| {
+        let field = ident.as_ref()?;
+        let name = field.unraw().to_string();
+        let span = super::located_at(ty);
+
+        Some(if field == message {
+            quote_spanned!(span=> .field(#name, &::because::__private::Quoted(&self.#field)))
+        } else {
+            quote_spanned!(span=> .field(#name, &self.#field))
+        })
+    });
 
     let because = source.map(|(source, source_ty)| {
         let param = type_param(quote!(#ident #message_ty #source_ty));
+        let cause = Ident::new("cause", Span::mixed_site());
         let error = Ident::new("error", Span::mixed_site());
 
         quote! {
             #[automatically_derived]
-            impl<#param> ::because::__private::Because<#param> for #message_ty
+            impl<#param> ::because::__private::Because<#param, #ident> for #message_ty
             where
-                <#source_ty as ::because::__private::Slot>::Source: ::core::convert::From<#param>,
+                #source_ty: ::because::__private::Fill<#param>,
             {
                 #[inline]
-                fn because(self, #error: #param) -> #ident {
-                    #ident {
-                        #message: self,
-                        #source: ::because::__private::Slot::filled(::core::convert::From::from(#error)),
-                        #(#rest: ::core::default::Default::default(),)*
-                    }
+                fn because(self, #cause: #param) -> #ident {
+                    let mut #error = <#ident as ::core::convert::From<#message_ty>>::from(self);
+                    #error.#source = ::because::__private::Fill::fill(#cause);
+                    #error
                 }
             }
         }
     });
 
-    let source_fn = source.map(|(source, _)| {
+    let source_fn = source.map(|(source, source_ty)| {
         quote! {
             #[inline]
             fn source(&self) -> ::core::option::Option<&(dyn ::core::error::Error + 'static)> {
-                ::because::__private::source(&self.#source)
+                <#source_ty as ::because::__private::Slot>::source(&self.#source)
             }
         }
     });
 
-    let name = ident.unraw().to_string();
-    let f = Ident::new("f", Span::mixed_site());
-    let from = Ident::new("message", Span::mixed_site());
-
-    Ok(quote! {
-        #[automatically_derived]
+    let message_impl = quote_spanned! {super::located_at(message_ty)=>
         impl ::because::__private::Message for #message_ty {
             type Error = #ident;
 
             #[inline]
             fn into_error(self) -> #ident {
-                #ident {
-                    #message: self,
-                    #empty
-                    #(#rest: ::core::default::Default::default(),)*
-                }
+                <#ident as ::core::convert::From<#message_ty>>::from(self)
             }
         }
+    };
+
+    let name = ident.unraw().to_string();
+    let f = Ident::new("f", Span::mixed_site());
+
+    Ok(quote! {
+        #[automatically_derived]
+        #message_impl
 
         #because
 
         #[automatically_derived]
         impl ::core::convert::From<#message_ty> for #ident {
             #[inline]
+            #[allow(deprecated)]
             fn from(#from: #message_ty) -> Self {
-                ::because::__private::Message::into_error(#from)
+                Self { #(#init,)* }
             }
         }
 
@@ -117,7 +125,7 @@ pub(super) fn expand(input: DeriveInput) -> Result<TokenStream> {
         impl ::core::fmt::Display for #ident {
             #[inline]
             fn fmt(&self, #f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                ::core::fmt::Display::fmt(&self.#message, #f)
+                <#message_ty as ::core::fmt::Display>::fmt(&self.#message, #f)
             }
         }
 

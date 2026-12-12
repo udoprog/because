@@ -1,0 +1,22 @@
+error[E0072]: recursive types `Error` and `Source` have infinite size
+  --> tests/ui/recursive_source.rs:2:1
+   |
+ 2 | struct Error {
+   | ^^^^^^^^^^^^
+ 3 |     message: Message,
+ 4 |     source: Option<Source>,
+   |                    ------ recursive without indirection
+...
+12 | enum Source {
+   | ^^^^^^^^^^^
+13 |     Nested(Error),
+   |            ----- recursive without indirection
+   |
+help: insert some indirection (e.g., a `Box`, `Rc`, or `&`) to break the cycle
+   |
+ 4 ~     source: Option<Box<Source>>,
+ 5 | }
+...
+12 | enum Source {
+13 ~     Nested(Box<Error>),
+   |

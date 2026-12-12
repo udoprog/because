@@ -1,0 +1,12 @@
+error[E0119]: conflicting implementations of trait `From<std::io::Error>` for type `Source`
+ --> tests/ui/duplicate_source_alias.rs:6:11
+  |
+3 | #[derive(Debug, because::Source)]
+  |                 --------------- in this derive macro expansion
+4 | enum Source {
+5 |     Read(io::Error),
+  |          -- first implementation here
+6 |     Write(std::io::Error),
+  |           ^^^ conflicting implementation for `Source`
+  |
+  = note: this error originates in the derive macro `because::Source` (in Nightly builds, run with -Z macro-backtrace for more info)

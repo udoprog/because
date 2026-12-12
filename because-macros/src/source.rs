@@ -1,5 +1,7 @@
+use std::collections::HashMap;
+
 use proc_macro2::{Ident, Span, TokenStream};
-use quote::quote;
+use quote::{ToTokens, quote, quote_spanned};
 use syn::{Data, DeriveInput, Error, Field, Fields, Result, Type, Variant};
 
 /// How a source is turned into something which implements `Error`.
@@ -21,6 +23,8 @@ pub(super) fn expand(input: DeriveInput) -> Result<TokenStream> {
 
     let mut arms = Vec::new();
     let mut froms = Vec::new();
+    let mut types = HashMap::new();
+    let mut duplicates = Vec::new();
     let mut errors = None;
 
     for variant in &data.variants {
@@ -34,27 +38,51 @@ pub(super) fn expand(input: DeriveInput) -> Result<TokenStream> {
 
         let name = &variant.ident;
 
-        arms.push(match kind {
-            Kind::Error => quote!(Self::#name(#error) => #error,),
-            Kind::Debug => {
-                quote!(Self::#name(#error) => ::because::__private::DebugError::new(#error),)
-            }
-            Kind::Display => {
-                quote!(Self::#name(#error) => ::because::__private::DisplayError::new(#error),)
+        let as_error = match kind {
+            Kind::Error => quote!(<#ty as ::because::__private::AsError>::as_error),
+            Kind::Debug => quote!(::because::__private::debug::<#ty>),
+            Kind::Display => quote!(::because::__private::display::<#ty>),
+        };
+
+        arms.push(quote!(Self::#name(#error) => #as_error(#error),));
+
+        if !from {
+            continue;
+        }
+
+        // Types can only be compared as they are written. For those which turn
+        // out to be the same anyway, the compiler reports conflicting
+        // implementations.
+        let written = ty.to_token_stream().to_string();
+
+        if let Some(first) = types.get(&written) {
+            let fields = &variant.fields;
+
+            duplicates.push(
+                Error::new_spanned(
+                    quote!(#name #fields),
+                    format!(
+                        "`{first}` has the same type, \
+                        so one of them has to be marked with #[source(no_from)]"
+                    ),
+                )
+                .into_compile_error(),
+            );
+
+            continue;
+        }
+
+        types.insert(written, name);
+
+        froms.push(quote_spanned! {super::located_at(ty)=>
+            #[automatically_derived]
+            impl ::core::convert::From<#ty> for #ident {
+                #[inline]
+                fn from(#error: #ty) -> Self {
+                    Self::#name(#error)
+                }
             }
         });
-
-        if from {
-            froms.push(quote! {
-                #[automatically_derived]
-                impl ::core::convert::From<#ty> for #ident {
-                    #[inline]
-                    fn from(#error: #ty) -> Self {
-                        Self::#name(#error)
-                    }
-                }
-            });
-        }
     }
 
     if let Some(error) = errors {
@@ -68,11 +96,13 @@ pub(super) fn expand(input: DeriveInput) -> Result<TokenStream> {
     };
 
     Ok(quote! {
+        #(#duplicates)*
         #(#froms)*
 
         #[automatically_derived]
         impl ::because::__private::Source for #ident {
             #[inline]
+            #[allow(deprecated)]
             fn as_error(&self) -> &(dyn ::core::error::Error + 'static) {
                 #body
             }
