@@ -219,6 +219,9 @@ pub fn derive_error(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// All of [`std::fmt`] can be used, such as `{0:?}` and `{name:>width$}`. A field
 /// doesn't have to be used.
 ///
+/// With the `std` feature, a field can also be a [`Path`], a [`PathBuf`], or a
+/// reference or smart pointer to one. It's displayed using [`Path::display`].
+///
 /// Anything else is passed as an argument after the string. In those, `.name`
 /// and `.0` are references to the fields, as in `.name.len()` or `max(.0, .1)`:
 ///
@@ -304,11 +307,35 @@ pub fn derive_error(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// assert_eq!(Message::Padding(7, 3).to_string(), "Padding 007");
 /// ```
 ///
+/// Paths are displayed like any other field, and only need `display()` in the
+/// arguments:
+///
+/// ```
+/// use std::path::{Path, PathBuf};
+///
+/// #[derive(because::Message)]
+/// enum Message {
+///     #[message("Reading {0}")]
+///     Reading(PathBuf),
+///     #[message("Writing {path}")]
+///     Writing { path: &'static Path },
+///     #[message("Creating {name}", name = .0.with_extension("txt").display())]
+///     Creating(PathBuf),
+/// }
+///
+/// let message = Message::Reading(PathBuf::from("a.txt"));
+/// assert_eq!(message.to_string(), "Reading a.txt");
+///
+/// let message = Message::Writing { path: Path::new("b.txt") };
+/// assert_eq!(message.to_string(), "Writing b.txt");
+///
+/// let message = Message::Creating(PathBuf::from("c"));
+/// assert_eq!(message.to_string(), "Creating c.txt");
+/// ```
+///
 /// Arguments can be any expression, and use the fields and whatever is in scope:
 ///
 /// ```
-/// use std::path::PathBuf;
-///
 /// const MAX: usize = 4;
 ///
 /// #[derive(because::Message)]
@@ -317,8 +344,6 @@ pub fn derive_error(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 ///     Sending(Vec<u8>),
 ///     #[message("Sending {len} bytes to {0}", len = .1.len())]
 ///     SendingTo(&'static str, Vec<u8>),
-///     #[message("Reading {path}", path = .path.display())]
-///     Reading { path: PathBuf },
 ///     #[message("Expected at most {max} bytes, but got {}", .actual, max = MAX)]
 ///     TooLong { actual: usize },
 /// }
@@ -327,9 +352,6 @@ pub fn derive_error(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 ///
 /// let message = Message::SendingTo("server", vec![1, 2]);
 /// assert_eq!(message.to_string(), "Sending 2 bytes to server");
-///
-/// let message = Message::Reading { path: PathBuf::from("a.txt") };
-/// assert_eq!(message.to_string(), "Reading a.txt");
 ///
 /// let message = Message::TooLong { actual: 5 };
 /// assert_eq!(message.to_string(), "Expected at most 4 bytes, but got 5");
@@ -345,6 +367,9 @@ pub fn derive_error(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 ///
 /// [crate documentation]: https://docs.rs/because
 /// [`format!`]: https://doc.rust-lang.org/std/macro.format.html
+/// [`Path`]: https://doc.rust-lang.org/std/path/struct.Path.html
+/// [`Path::display`]: https://doc.rust-lang.org/std/path/struct.Path.html#method.display
+/// [`PathBuf`]: https://doc.rust-lang.org/std/path/struct.PathBuf.html
 /// [`std::fmt`]: https://doc.rust-lang.org/std/fmt/index.html
 #[proc_macro_derive(Message, attributes(message))]
 pub fn derive_message(input: proc_macro::TokenStream) -> proc_macro::TokenStream {

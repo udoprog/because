@@ -18,6 +18,9 @@ enum Message {
     Tuple(u32),
     #[message("Named {value} {}", .value.wrapping_add(1))]
     Named { value: u32 },
+    #[cfg(feature = "std")]
+    #[message("Path {0}")]
+    Path(::std::path::PathBuf),
 }
 
 #[derive(::core::fmt::Debug, ::because::Source)]
@@ -56,4 +59,12 @@ fn derives() {
 
     let error = None::<u32>.context(Message::Unit).unwrap_err();
     ::core::assert!(error.source().is_none());
+
+    #[cfg(feature = "std")]
+    {
+        use ::core::convert::From as _;
+
+        let path = ::std::path::PathBuf::from("a");
+        ::core::assert_eq!(Message::Path(path).to_string(), "Path a");
+    }
 }

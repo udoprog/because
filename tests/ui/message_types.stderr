@@ -100,3 +100,63 @@ error[E0599]: no method named `path` found for reference `&Opaque` in the curren
    |
 15 |     #[message("Reading {}", .0.path())]
    |                                ^^^^ method not found in `&Opaque`
+
+error[E0277]: `Opaque` doesn't implement `std::fmt::Display`
+  --> tests/ui/message_types.rs:17:15
+   |
+ 3 | #[derive(because::Message)]
+   |          ---------------- in this derive macro expansion
+...
+17 |     #[message("Reading {0} as {0:?}")]
+   |               ^^^^^^^^^---^^^^^^^^^^
+   |               |        |
+   |               |        required by this formatting parameter
+   |               `Opaque` cannot be formatted with the default formatter
+   |
+help: the trait `std::fmt::Display` is not implemented for `Opaque`
+  --> tests/ui/message_types.rs:1:1
+   |
+ 1 | struct Opaque;
+   | ^^^^^^^^^^^^^
+   = note: in format strings you may be able to use `{:?}` (or `{:#?}` for pretty-print) instead
+   = note: this error originates in the macro `$crate::format_args` which comes from the expansion of the derive macro `because::Message` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `Opaque` doesn't implement `Debug`
+  --> tests/ui/message_types.rs:17:15
+   |
+ 3 | #[derive(because::Message)]
+   |          ---------------- in this derive macro expansion
+...
+17 |     #[message("Reading {0} as {0:?}")]
+   |               ^^^^^^^^^^^^^^^^-----^
+   |               |               |
+   |               |               required by this formatting parameter
+   |               `Opaque` cannot be formatted using `{:?}` because it doesn't implement `Debug`
+   |
+   = help: the trait `Debug` is not implemented for `Opaque`
+   = note: this error originates in the macro `$crate::format_args` which comes from the expansion of the derive macro `because::Message` (in Nightly builds, run with -Z macro-backtrace for more info)
+help: consider annotating `Opaque` with `#[derive(Debug)]`
+   |
+ 1 + #[derive(Debug)]
+ 2 | struct Opaque;
+   |
+
+error[E0277]: `Wrapper` doesn't implement `std::fmt::Display`
+  --> tests/ui/message_types.rs:19:15
+   |
+ 3 | #[derive(because::Message)]
+   |          ---------------- in this derive macro expansion
+...
+19 |     #[message("Reading {0}")]
+   |               ^^^^^^^^^---^
+   |               |        |
+   |               |        required by this formatting parameter
+   |               `Wrapper` cannot be formatted with the default formatter
+   |
+help: the trait `std::fmt::Display` is not implemented for `Wrapper`
+  --> tests/ui/message_types.rs:24:1
+   |
+24 | struct Wrapper(String);
+   | ^^^^^^^^^^^^^^
+   = note: in format strings you may be able to use `{:?}` (or `{:#?}` for pretty-print) instead
+   = note: this error originates in the macro `$crate::format_args` which comes from the expansion of the derive macro `because::Message` (in Nightly builds, run with -Z macro-backtrace for more info)

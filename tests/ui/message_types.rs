@@ -14,6 +14,21 @@ enum Message {
     Argument(Opaque),
     #[message("Reading {}", .0.path())]
     Method(Opaque),
+    #[message("Reading {0} as {0:?}")]
+    Mixed(Opaque),
+    #[message("Reading {0}")]
+    Deref(Wrapper),
+}
+
+// Having something inside which can be displayed isn't enough.
+struct Wrapper(String);
+
+impl std::ops::Deref for Wrapper {
+    type Target = String;
+
+    fn deref(&self) -> &String {
+        &self.0
+    }
 }
 
 fn main() {}

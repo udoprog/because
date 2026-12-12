@@ -23,8 +23,11 @@ pub(super) struct Arg {
 }
 
 pub(super) enum Value {
-    /// The field with this index.
-    Field(usize),
+    Field {
+        index: usize,
+        /// If the string uses its `Display` implementation, maybe among others.
+        is_displayed: bool,
+    },
     /// Refers to fields through [`field::binding`].
     Expr(Expr),
 }
@@ -89,9 +92,18 @@ impl Unresolved {
 
         for placeholder in &placeholders {
             for reference in placeholder.references() {
-                if let Err(message) = args.resolve(reference, placeholder.text) {
-                    cx.error(&string, &message);
-                    complete = false;
+                let field = match args.resolve(reference, placeholder.text) {
+                    Ok(field) => field,
+                    Err(message) => {
+                        cx.error(&string, &message);
+                        complete = false;
+                        continue;
+                    }
+                };
+
+                // Not the width or the precision, which are numbers.
+                if placeholder.ty.is_empty() && std::ptr::eq(reference, &placeholder.value) {
+                    args.displayed_fields.extend(field);
                 }
             }
         }
@@ -161,6 +173,7 @@ struct Args<'a> {
     positional: Vec<ParsedArg>,
     named: Vec<ParsedArg>,
     used_fields: BTreeSet<usize>,
+    displayed_fields: BTreeSet<usize>,
     used_positional: BTreeSet<usize>,
     used_named: BTreeSet<usize>,
 }
@@ -206,13 +219,15 @@ impl<'a> Args<'a> {
             positional,
             named,
             used_fields: BTreeSet::new(),
+            displayed_fields: BTreeSet::new(),
             used_positional: BTreeSet::new(),
             used_named: BTreeSet::new(),
         }
     }
 
-    /// Find what's being referred to by the placeholder `text`.
-    fn resolve(&mut self, reference: &Reference<'_>, text: &str) -> Result<(), String> {
+    /// Find what's being referred to by the placeholder `text`, and return the
+    /// index if it's a field.
+    fn resolve(&mut self, reference: &Reference<'_>, text: &str) -> Result<Option<usize>, String> {
         let (index, number) = match reference {
             Reference::Name(name) => return self.resolve_name(name, text),
             Reference::Next(index) => (Some(*index), index.to_string()),
@@ -221,11 +236,11 @@ impl<'a> Args<'a> {
 
         let has_unnamed = matches!(self.fields, Fields::Unnamed(..)) && !self.fields.is_empty();
 
-        let (used, len, kind) = if !has_unnamed {
-            (&mut self.used_positional, self.positional.len(), "argument")
-        } else if self.positional.is_empty() {
+        let is_field = has_unnamed && self.positional.is_empty();
+
+        let (used, len, kind) = if is_field {
             (&mut self.used_fields, self.fields.len(), "field")
-        } else if matches!(reference, Reference::Next(..)) {
+        } else if !has_unnamed || matches!(reference, Reference::Next(..)) {
             (&mut self.used_positional, self.positional.len(), "argument")
         } else {
             return Err(format!(
@@ -236,7 +251,7 @@ impl<'a> Args<'a> {
 
         if let Some(index) = index.filter(|index| *index < len) {
             used.insert(index);
-            return Ok(());
+            return Ok(is_field.then_some(index));
         }
 
         let hint = match self.fields {
@@ -247,18 +262,18 @@ impl<'a> Args<'a> {
         Err(format!("there is no {kind} `{number}` for `{text}`{hint}"))
     }
 
-    fn resolve_name(&mut self, name: &str, text: &str) -> Result<(), String> {
+    fn resolve_name(&mut self, name: &str, text: &str) -> Result<Option<usize>, String> {
         let mut names = self.named.iter().map(|arg| arg.name.as_ref());
 
         // As in `path = .path.display()`, an argument can replace a field.
         if let Some(index) = names.position(|other| other.is_some_and(|other| other == name)) {
             self.used_named.insert(index);
-            return Ok(());
+            return Ok(None);
         }
 
         if let Some(index) = field::by_name(self.fields, name) {
             self.used_fields.insert(index);
-            return Ok(());
+            return Ok(Some(index));
         }
 
         let instead = if let Some(index) = field::by_underscore(self.fields, name) {
@@ -335,7 +350,10 @@ impl<'a> Args<'a> {
             if self.used_fields.contains(&index) {
                 fields.push(Arg {
                     name: field.ident.as_ref().map(Ident::unraw),
-                    value: Value::Field(index),
+                    value: Value::Field {
+                        index,
+                        is_displayed: self.displayed_fields.contains(&index),
+                    },
                 });
             }
         }

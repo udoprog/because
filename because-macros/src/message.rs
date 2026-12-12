@@ -3,7 +3,7 @@ use quote::{quote, quote_spanned};
 use syn::{Attribute, Data, DeriveInput, Fields};
 
 use super::format::{Arg, Format, Unresolved, Value};
-use super::{ContextError, Ctxt, field};
+use super::{ContextError, Ctxt, field, private};
 
 struct Model<'a> {
     ident: &'a Ident,
@@ -64,9 +64,17 @@ fn expand_arm(f: &Ident, arm: &Arm<'_>) -> TokenStream {
         let name = name.iter();
 
         let value = match value {
-            Value::Field(index) => {
+            Value::Field {
+                index,
+                is_displayed,
+            } => {
                 let binding = field::binding(*index, string.span());
-                quote_spanned!(string.span()=> *#binding)
+
+                if *is_displayed {
+                    quote_spanned!(string.span()=> *::because::#private::Field::new(#binding).__as_display())
+                } else {
+                    quote_spanned!(string.span()=> *#binding)
+                }
             }
             Value::Expr(expr) => quote!(#expr),
         };

@@ -230,6 +230,204 @@ fn format_specs() {
     assert_eq!(message.to_string(), "1.5e0|1.5E0|1010|12|a|A");
 }
 
+#[test]
+#[cfg(feature = "std")]
+fn paths() {
+    use std::path::{Path, PathBuf};
+    use std::sync::LazyLock;
+
+    static PATH: LazyLock<&Path> = LazyLock::new(|| Path::new("a/b"));
+    static PATH_BUF: LazyLock<PathBuf> = LazyLock::new(|| PathBuf::from("d"));
+
+    #[derive(because::Message)]
+    enum Message {
+        #[message("Reading {0}")]
+        Reading(PathBuf),
+        #[message("Writing {path}")]
+        Writing { path: &'static Path },
+        #[message("Copying {} to {}, {} of {}")]
+        Copying(&'static Path, PathBuf, u32, &'static str),
+        #[message("Moving {from} to {to} as {user} ({reason})")]
+        Moving {
+            from: PathBuf,
+            to: &'static &'static Path,
+            user: &'static &'static str,
+            reason: String,
+        },
+        #[message("Removing {1}")]
+        Skipped(Opaque, &'static PathBuf),
+    }
+
+    #[derive(because::Message)]
+    #[message("Opening {0}")]
+    struct Struct(PathBuf);
+
+    let message = Message::Reading(PathBuf::from("a/b"));
+    assert_eq!(message.to_string(), "Reading a/b");
+
+    let path = Path::new("a/b");
+    assert_eq!(Message::Writing { path }.to_string(), "Writing a/b");
+
+    let message = Message::Copying(path, PathBuf::from("c"), 1, "2");
+    assert_eq!(message.to_string(), "Copying a/b to c, 1 of 2");
+
+    let message = Message::Moving {
+        from: PathBuf::from("c"),
+        to: &PATH,
+        user: &"me",
+        reason: String::from("full"),
+    };
+    assert_eq!(message.to_string(), "Moving c to a/b as me (full)");
+
+    let message = Message::Skipped(Opaque("a"), &PATH_BUF);
+    assert_eq!(message.to_string(), "Removing d");
+
+    let message = Struct(PathBuf::from("a"));
+    assert_eq!(message.to_string(), "Opening a");
+}
+
+#[test]
+#[cfg(feature = "std")]
+fn pointers_to_paths() {
+    use std::borrow::Cow;
+    use std::path::{Path, PathBuf};
+    use std::rc::Rc;
+    use std::sync::Arc;
+
+    #[derive(because::Message)]
+    enum Message {
+        #[message("{0} {1} {2}")]
+        Owned(Box<Path>, Rc<Path>, Arc<Path>),
+        #[message("{0} {1}")]
+        Cow(Cow<'static, Path>, Cow<'static, Path>),
+        #[message("{0} {1}")]
+        Nested(Box<PathBuf>, Arc<Box<Path>>),
+    }
+
+    let a = Path::new("a");
+
+    let message = Message::Owned(a.into(), Path::new("b").into(), Path::new("c").into());
+    assert_eq!(message.to_string(), "a b c");
+
+    let message = Message::Cow(a.into(), PathBuf::from("b").into());
+    assert_eq!(message.to_string(), "a b");
+
+    let message = Message::Nested(
+        Box::new(PathBuf::from("a")),
+        Arc::new(Path::new("b").into()),
+    );
+    assert_eq!(message.to_string(), "a b");
+}
+
+/// The other ways to format a path aren't affected by it being displayed.
+#[test]
+#[cfg(feature = "std")]
+fn path_format_specs() {
+    use std::path::{Path, PathBuf};
+
+    #[derive(because::Message)]
+    enum Message {
+        #[message("{0:>4}|{0:<4}|{0:-^5}|{0:.1}|{0:>1$}|{1}")]
+        Aligned(PathBuf, usize),
+        #[message("{path} {path:?} {path:>6?}")]
+        Mixed { path: &'static Path },
+        #[message("{0:?}")]
+        Debug(PathBuf),
+        #[message("{0} {0:p}")]
+        Pointer(&'static Path),
+    }
+
+    let message = Message::Aligned(PathBuf::from("a/b"), 5);
+    assert_eq!(message.to_string(), " a/b|a/b |-a/b-|a|  a/b|5");
+
+    let path = Path::new("a/b");
+    let expected = format!("a/b {path:?} {path:>6?}");
+    assert_eq!(Message::Mixed { path }.to_string(), expected);
+
+    let message = Message::Debug(PathBuf::from("a"));
+    assert_eq!(message.to_string(), "\"a\"");
+
+    let expected = format!("a/b {path:p}");
+    assert_eq!(Message::Pointer(path).to_string(), expected);
+}
+
+/// Everything which isn't a path is formatted as it is, with or without `std`.
+#[test]
+fn fields_which_are_not_paths() {
+    #[derive(because::Message)]
+    enum Message {
+        #[message("{0} {0:?} {1} {2}")]
+        Strings(String, &'static str, &'static &'static str),
+        #[message("{0} {1} {2}")]
+        Boxed(Box<str>, Box<dyn fmt::Display>, &'static dyn fmt::Display),
+        #[message("{0:?} {1}")]
+        OnlyDebug(Opaque, u32),
+        #[message("{0} {0:>0$} {0:#x} {1:.0$}")]
+        Width(usize, f32),
+        #[message("{0} {0:p}")]
+        Pointer(&'static str),
+    }
+
+    let message = Message::Strings(String::from("a"), "b", &"c");
+    assert_eq!(message.to_string(), "a \"a\" b c");
+
+    let message = Message::Boxed("a".into(), Box::new(1), &'b');
+    assert_eq!(message.to_string(), "a 1 b");
+
+    let message = Message::OnlyDebug(Opaque("a"), 1);
+    assert_eq!(message.to_string(), "Opaque(\"a\") 1");
+
+    let message = Message::Width(3, 1.5);
+    assert_eq!(message.to_string(), "3   3 0x3 1.500");
+
+    let string = "a";
+    let expected = format!("a {string:p}");
+    assert_eq!(Message::Pointer(string).to_string(), expected);
+}
+
+/// The generated code calls a method, which must not be one of the user's.
+#[test]
+fn display_methods() {
+    trait AsDisplay {
+        fn as_display(&self) -> &'static str {
+            "trait"
+        }
+    }
+
+    impl<T> AsDisplay for T where T: ?Sized {}
+
+    struct Inherent;
+
+    impl Inherent {
+        fn as_display(&self) -> &'static str {
+            "inherent"
+        }
+
+        fn __as_display(&self) -> &'static str {
+            "inherent"
+        }
+    }
+
+    impl fmt::Display for Inherent {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("display")
+        }
+    }
+
+    #[derive(because::Message)]
+    #[message("{} {} {field}", .0.as_display(), .1.as_display(), field = .0.__as_display())]
+    struct Arguments(Inherent, u32);
+
+    #[derive(because::Message)]
+    #[message("{0} {1}")]
+    struct Fields(Inherent, u32);
+
+    assert_eq!(Fields(Inherent, 1).to_string(), "display 1");
+
+    let message = Arguments(Inherent, 1);
+    assert_eq!(message.to_string(), "inherent trait inherent");
+}
+
 /// A field can be used wherever an expression starts.
 #[test]
 fn fields_in_arguments() {

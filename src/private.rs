@@ -2,9 +2,17 @@
 
 use core::error::Error;
 use core::fmt::{self, Write};
+use core::ops::Deref;
 
 #[cfg(feature = "alloc")]
 use alloc::boxed::Box;
+#[cfg(feature = "std")]
+use std::{
+    borrow::Cow,
+    path::{self, Path, PathBuf},
+    rc::Rc,
+    sync::Arc,
+};
 
 /// A message and the error it belongs to. Implemented by `derive(Error)`.
 #[diagnostic::on_unimplemented(
@@ -197,6 +205,172 @@ adapter! {
 adapter! {
     /// Makes an error out of something which only implements `Display`.
     DisplayError, display, Display
+}
+
+/// A field which is displayed by a message.
+///
+/// `*Field::new(field).__as_display()` is the field itself, unless it's a path.
+/// Then it's a [`DisplayPath`], since paths don't implement `Display`.
+///
+/// This relies on how methods are looked up: the one for paths comes first, but
+/// is skipped if its bounds aren't met, and then `Deref` leads to the one of
+/// [`Plain`]. The field's own methods are never considered. The name of the method
+/// is unusual because a trait in scope can have one for every type.
+pub struct Field<'a, T>(Plain<'a, T>)
+where
+    T: ?Sized;
+
+impl<'a, T> Field<'a, T>
+where
+    T: ?Sized,
+{
+    #[inline]
+    pub fn new(value: &'a T) -> Self {
+        Self(Plain(value))
+    }
+}
+
+#[cfg(feature = "std")]
+impl<'a, T> Field<'a, T>
+where
+    T: ?Sized + AsPath,
+{
+    #[inline]
+    pub fn __as_display(&self) -> DisplayPath<'a, T> {
+        DisplayPath(self.0.0)
+    }
+}
+
+impl<'a, T> Deref for Field<'a, T>
+where
+    T: ?Sized,
+{
+    type Target = Plain<'a, T>;
+
+    #[inline]
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+/// A field which isn't a path.
+pub struct Plain<'a, T>(&'a T)
+where
+    T: ?Sized;
+
+impl<'a, T> Plain<'a, T>
+where
+    T: ?Sized,
+{
+    #[inline]
+    pub fn __as_display(&self) -> &'a T {
+        self.0
+    }
+}
+
+/// A path, or something that points to one.
+#[cfg(feature = "std")]
+pub trait AsPath {
+    fn as_path(&self) -> &Path;
+}
+
+#[cfg(feature = "std")]
+impl AsPath for Path {
+    #[inline]
+    fn as_path(&self) -> &Path {
+        self
+    }
+}
+
+#[cfg(feature = "std")]
+impl AsPath for PathBuf {
+    #[inline]
+    fn as_path(&self) -> &Path {
+        self
+    }
+}
+
+#[cfg(feature = "std")]
+impl AsPath for Cow<'_, Path> {
+    #[inline]
+    fn as_path(&self) -> &Path {
+        self
+    }
+}
+
+#[cfg(feature = "std")]
+macro_rules! pointer {
+    ($($ty:ty),* $(,)?) => {
+        $(
+            impl<T> AsPath for $ty
+            where
+                T: ?Sized + AsPath,
+            {
+                #[inline]
+                fn as_path(&self) -> &Path {
+                    T::as_path(self)
+                }
+            }
+        )*
+    };
+}
+
+#[cfg(feature = "std")]
+pointer!(&T, Box<T>, Rc<T>, Arc<T>);
+
+/// Displays a path. Anything else is formatted like the field, which can be used
+/// in several ways by the same message.
+///
+/// Dereferencing it does nothing, since the derive does so with any field.
+#[cfg(feature = "std")]
+pub struct DisplayPath<'a, T>(&'a T)
+where
+    T: ?Sized;
+
+#[cfg(feature = "std")]
+impl<T> Deref for DisplayPath<'_, T>
+where
+    T: ?Sized,
+{
+    type Target = Self;
+
+    #[inline]
+    fn deref(&self) -> &Self {
+        self
+    }
+}
+
+#[cfg(feature = "std")]
+impl<T> fmt::Display for DisplayPath<'_, T>
+where
+    T: ?Sized + AsPath,
+{
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        path::Display::fmt(&self.0.as_path().display(), f)
+    }
+}
+
+#[cfg(feature = "std")]
+impl<T> fmt::Debug for DisplayPath<'_, T>
+where
+    T: ?Sized + fmt::Debug,
+{
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(self.0, f)
+    }
+}
+
+#[cfg(feature = "std")]
+impl<T> fmt::Pointer for DisplayPath<'_, T>
+where
+    T: ?Sized + fmt::Pointer,
+{
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Pointer::fmt(self.0, f)
+    }
 }
 
 /// Debug something as the string that it displays as.

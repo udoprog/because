@@ -17,6 +17,8 @@
 //!   stay private, which leaves you free to change them.
 //! * **Not only errors.** Types which don't implement [`core::error::Error`] can be
 //!   sources too, and a missing [`Option`] is an error without one.
+//! * **Paths in messages.** A field can be a `PathBuf`, and is displayed without
+//!   having to call [`Path::display`].
 //! * **`no_std`**, with or without an allocator.
 //!
 //! In [`thiserror`] the cause is part of the variant, so every variant that has one
@@ -177,11 +179,14 @@
 //!
 //! ## Features
 //!
+//! * `std` - Support for displaying paths in messages. Enabled by default, and
+//!   enables `alloc`. Without it, the crate is `no_std`.
 //! * `alloc` - Support for storing the source as `Option<Box<Source>>`, which keeps
-//!   the error small. Enabled by default. The crate is always `no_std`.
+//!   the error small.
 //!
 //! [`Error`]: macro@Error
 //! [`Message`]: macro@Message
+//! [`Path::display`]: https://doc.rust-lang.org/std/path/struct.Path.html#method.display
 //! [`Source`]: macro@Source
 //! [`thiserror`]: https://docs.rs/thiserror
 
@@ -190,6 +195,9 @@
 
 #[cfg(feature = "alloc")]
 extern crate alloc;
+
+#[cfg(feature = "std")]
+extern crate std;
 
 #[allow(missing_docs)]
 mod private;
