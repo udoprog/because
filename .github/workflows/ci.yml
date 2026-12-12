@@ -32,6 +32,26 @@ jobs:
     - uses: dtolnay/rust-toolchain@stable
     - run: cargo test --workspace --all-targets
     - run: cargo test --workspace --doc
+    - run: cargo test --no-default-features --tests
+
+  no_std:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+    - uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: thumbv7em-none-eabi
+    - run: cargo build --lib --target thumbv7em-none-eabi
+    - run: cargo build --lib --target thumbv7em-none-eabi --no-default-features
+
+  miri:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+    - uses: dtolnay/rust-toolchain@nightly
+      with:
+        components: miri
+    - run: cargo miri test --test derive
 
   clippy:
     runs-on: ubuntu-latest

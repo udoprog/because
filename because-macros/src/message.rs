@@ -1,4 +1,4 @@
-use proc_macro2::{Ident, TokenStream};
+use proc_macro2::{Ident, Span, TokenStream};
 use quote::quote;
 use syn::parse::{Parse, ParseStream};
 use syn::spanned::Spanned;
@@ -21,10 +21,11 @@ impl Parse for Format {
 
 pub(super) fn expand(input: DeriveInput) -> Result<TokenStream> {
     let ident = &input.ident;
+    let f = Ident::new("f", Span::mixed_site());
 
     let body = match &input.data {
         Data::Struct(data) => {
-            let arm = arm(ident, quote!(Self), &input.attrs, &data.fields)?;
+            let arm = arm(&f, ident, quote!(Self), &input.attrs, &data.fields)?;
             quote!(match self { #arm })
         }
         Data::Enum(data) if data.variants.is_empty() => quote!(match *self {}),
@@ -35,7 +36,13 @@ pub(super) fn expand(input: DeriveInput) -> Result<TokenStream> {
             for variant in &data.variants {
                 let name = &variant.ident;
 
-                match arm(name, quote!(Self::#name), &variant.attrs, &variant.fields) {
+                match arm(
+                    &f,
+                    name,
+                    quote!(Self::#name),
+                    &variant.attrs,
+                    &variant.fields,
+                ) {
                     Ok(arm) => arms.push(arm),
                     Err(error) => super::push_error(&mut errors, error),
                 }
@@ -57,7 +64,7 @@ pub(super) fn expand(input: DeriveInput) -> Result<TokenStream> {
         impl ::core::fmt::Display for #ident {
             #[inline]
             #[allow(unused_variables)]
-            fn fmt(&self, __f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+            fn fmt(&self, #f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
                 #body
             }
         }
@@ -65,6 +72,7 @@ pub(super) fn expand(input: DeriveInput) -> Result<TokenStream> {
 }
 
 fn arm(
+    f: &Ident,
     name: &Ident,
     path: TokenStream,
     attrs: &[Attribute],
@@ -102,5 +110,5 @@ fn arm(
         Fields::Unit => quote!(),
     };
 
-    Ok(quote!(#path #pattern => ::core::write!(__f, #string #args),))
+    Ok(quote!(#path #pattern => ::core::write!(#f, #string #args),))
 }

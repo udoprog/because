@@ -1,5 +1,6 @@
-use proc_macro2::TokenStream;
+use proc_macro2::{Span, TokenStream};
 use quote::quote;
+use syn::ext::IdentExt;
 use syn::spanned::Spanned;
 use syn::{Data, DeriveInput, Error, Field, Fields, Ident, Result};
 
@@ -41,7 +42,7 @@ pub(super) fn expand(input: DeriveInput) -> Result<TokenStream> {
         .collect::<Vec<_>>();
 
     let debug = fields.iter().flat_map(|field| &field.ident).map(|field| {
-        let name = unraw(field);
+        let name = field.unraw().to_string();
 
         if field == message {
             quote!(.field(#name, &::because::__private::Quoted(&self.#field)))
@@ -53,17 +54,20 @@ pub(super) fn expand(input: DeriveInput) -> Result<TokenStream> {
     let empty = source.map(|(source, _)| quote!(#source: ::because::__private::Slot::empty(),));
 
     let because = source.map(|(source, source_ty)| {
+        let param = type_param(quote!(#ident #message_ty #source_ty));
+        let error = Ident::new("error", Span::mixed_site());
+
         quote! {
             #[automatically_derived]
-            impl<__E> ::because::__private::Because<__E> for #message_ty
+            impl<#param> ::because::__private::Because<#param> for #message_ty
             where
-                <#source_ty as ::because::__private::Slot>::Source: ::core::convert::From<__E>,
+                <#source_ty as ::because::__private::Slot>::Source: ::core::convert::From<#param>,
             {
                 #[inline]
-                fn because(self, error: __E) -> #ident {
+                fn because(self, #error: #param) -> #ident {
                     #ident {
                         #message: self,
-                        #source: ::because::__private::Slot::filled(::core::convert::From::from(error)),
+                        #source: ::because::__private::Slot::filled(::core::convert::From::from(#error)),
                         #(#rest: ::core::default::Default::default(),)*
                     }
                 }
@@ -80,7 +84,9 @@ pub(super) fn expand(input: DeriveInput) -> Result<TokenStream> {
         }
     });
 
-    let name = unraw(ident);
+    let name = ident.unraw().to_string();
+    let f = Ident::new("f", Span::mixed_site());
+    let from = Ident::new("message", Span::mixed_site());
 
     Ok(quote! {
         #[automatically_derived]
@@ -102,23 +108,23 @@ pub(super) fn expand(input: DeriveInput) -> Result<TokenStream> {
         #[automatically_derived]
         impl ::core::convert::From<#message_ty> for #ident {
             #[inline]
-            fn from(message: #message_ty) -> Self {
-                ::because::__private::Message::into_error(message)
+            fn from(#from: #message_ty) -> Self {
+                ::because::__private::Message::into_error(#from)
             }
         }
 
         #[automatically_derived]
         impl ::core::fmt::Display for #ident {
             #[inline]
-            fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                ::core::fmt::Display::fmt(&self.#message, f)
+            fn fmt(&self, #f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                ::core::fmt::Display::fmt(&self.#message, #f)
             }
         }
 
         #[automatically_derived]
         impl ::core::fmt::Debug for #ident {
-            fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                f.debug_struct(#name) #(#debug)* .finish()
+            fn fmt(&self, #f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                #f.debug_struct(#name) #(#debug)* .finish()
             }
         }
 
@@ -161,7 +167,15 @@ fn find<'a>(fields: &[&'a Field], name: &str) -> Result<Option<(&'a Ident, &'a s
     Ok(field.and_then(|field| Some((field.ident.as_ref()?, &field.ty))))
 }
 
-fn unraw(ident: &Ident) -> String {
-    let string = ident.to_string();
-    string.strip_prefix("r#").unwrap_or(&string).to_owned()
+/// A name for a type parameter which isn't used in `types`. Type parameters
+/// aren't hygienic, not even with [`Span::mixed_site()`].
+fn type_param(types: TokenStream) -> Ident {
+    let types = types.to_string();
+    let mut name = String::from("__E");
+
+    while types.contains(&name) {
+        name.push('_');
+    }
+
+    Ident::new(&name, Span::mixed_site())
 }

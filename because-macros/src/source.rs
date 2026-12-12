@@ -1,4 +1,4 @@
-use proc_macro2::TokenStream;
+use proc_macro2::{Ident, Span, TokenStream};
 use quote::quote;
 use syn::{Data, DeriveInput, Error, Field, Fields, Result, Type, Variant};
 
@@ -12,6 +12,8 @@ enum Kind {
 
 pub(super) fn expand(input: DeriveInput) -> Result<TokenStream> {
     let ident = &input.ident;
+    let error = Ident::new("error", Span::mixed_site());
+    let source = Ident::new("source", Span::mixed_site());
 
     let Data::Enum(data) = &input.data else {
         return Err(Error::new_spanned(ident, "a source has to be an enum"));
@@ -33,12 +35,12 @@ pub(super) fn expand(input: DeriveInput) -> Result<TokenStream> {
         let name = &variant.ident;
 
         arms.push(match kind {
-            Kind::Error => quote!(Self::#name(error) => error,),
+            Kind::Error => quote!(Self::#name(#error) => #error,),
             Kind::Debug => {
-                quote!(Self::#name(error) => ::because::__private::DebugError::new(error),)
+                quote!(Self::#name(#error) => ::because::__private::DebugError::new(#error),)
             }
             Kind::Display => {
-                quote!(Self::#name(error) => ::because::__private::DisplayError::new(error),)
+                quote!(Self::#name(#error) => ::because::__private::DisplayError::new(#error),)
             }
         });
 
@@ -47,8 +49,8 @@ pub(super) fn expand(input: DeriveInput) -> Result<TokenStream> {
                 #[automatically_derived]
                 impl ::core::convert::From<#ty> for #ident {
                     #[inline]
-                    fn from(error: #ty) -> Self {
-                        Self::#name(error)
+                    fn from(#error: #ty) -> Self {
+                        Self::#name(#error)
                     }
                 }
             });
@@ -81,8 +83,8 @@ pub(super) fn expand(input: DeriveInput) -> Result<TokenStream> {
             type Source = Self;
 
             #[inline]
-            fn store(source: Self) -> Self {
-                source
+            fn store(#source: Self) -> Self {
+                #source
             }
 
             #[inline]

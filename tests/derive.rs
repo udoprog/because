@@ -19,7 +19,10 @@ mod error {
     #[derive(Error)]
     pub struct Error {
         pub(super) message: Message,
+        #[cfg(feature = "alloc")]
         source: Option<Box<Source>>,
+        #[cfg(not(feature = "alloc"))]
+        source: Option<Source>,
     }
 
     #[derive(Debug, PartialEq, Message)]
@@ -50,6 +53,8 @@ mod error {
         #[source(display, no_from)]
         #[allow(dead_code)]
         OtherText(String),
+        // Recursive, so the source has to be boxed.
+        #[cfg(feature = "alloc")]
         Nested(Error),
     }
 }
@@ -105,6 +110,7 @@ fn sources() {
 }
 
 #[test]
+#[cfg(feature = "alloc")]
 fn nested() {
     let error = "x".parse::<u32>().context(Message::Unit);
     let error = error.context(Message::Escaped).unwrap_err();
@@ -212,4 +218,71 @@ fn uninhabited() {
 
     fn check<T: std::error::Error>() {}
     check::<Never>();
+}
+
+/// Names used in the generated code must not conflict with the user's.
+#[test]
+#[allow(non_camel_case_types)]
+fn name_clashes() {
+    #[derive(because::Error)]
+    struct __E {
+        message: __E_,
+        source: Option<__E__>,
+        error: u32,
+        f: u32,
+    }
+
+    #[derive(because::Message)]
+    enum __E_ {
+        #[message("{__f} {f} {}", __f + f)]
+        Named { __f: u32, f: u32 },
+        #[message("{message} {source} {error}")]
+        Others {
+            message: u32,
+            source: u32,
+            error: u32,
+        },
+    }
+
+    #[derive(Debug, because::Source)]
+    enum __E__ {
+        Fmt(fmt::Error),
+    }
+
+    let error = fail(fmt::Error)
+        .context(__E_::Named { __f: 1, f: 2 })
+        .unwrap_err();
+    assert_eq!(error.to_string(), "1 2 3");
+    assert!(error.source().unwrap().is::<fmt::Error>());
+    assert_eq!((error.error, error.f), (0, 0));
+
+    let error = __E::from(__E_::Others {
+        message: 1,
+        source: 2,
+        error: 3,
+    });
+    assert_eq!(error.to_string(), "1 2 3");
+}
+
+#[test]
+fn from_macro() {
+    macro_rules! message {
+        ($name:ident, $field:ident, $($format:tt)*) => {
+            #[derive(because::Message)]
+            enum $name {
+                #[message("Inner {__f} {_f}", _f = __f + 1)]
+                Inner { __f: u32 },
+                #[message("Tuple {_0} {}", _0 + 1)]
+                Tuple(u32),
+                #[message($($format)*)]
+                Outer { $field: u32 },
+            }
+        };
+    }
+
+    message!(Message, f, "Outer {f} {}", f + 1);
+
+    assert_eq!(Message::Inner { __f: 1 }.to_string(), "Inner 1 2");
+    assert_eq!(Message::Tuple(1).to_string(), "Tuple 1 2");
+    assert_eq!(Message::Outer { f: 1 }.to_string(), "Outer 1 2");
 }
