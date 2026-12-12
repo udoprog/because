@@ -7,9 +7,27 @@
 
 Errors that know what failed, and why.
 
-An error made with this crate has two parts. The *message* says what you were
-doing, and the *source* says what went wrong. They're separate types, so any
-message can be combined with any source without one having to mention the other.
+An error has two parts: the *message* says what you were doing, and the
+*source* says what went wrong. This crate keeps them as separate types, so any
+message can be combined with any source. You describe each operation once and
+each kind of cause once, and attach the message where the operation fails.
+
+* **Any message, any source.** Opening, reading and writing a file can all fail
+  with the same `io::Error`, without any of the messages mentioning it.
+* **Your own types.** The error is a struct you declare, so it can have more
+  fields and implement `From` for whatever you like.
+* **Private details.** The error can be public while its messages and sources
+  stay private, which leaves you free to change them.
+* **Not only errors.** Types which don't implement [`core::error::Error`] can be
+  sources too, and a missing [`Option`] is an error without one.
+* **`no_std`**, with or without an allocator.
+
+In [`thiserror`] the cause is part of the variant, so every variant that has one
+carries its own source field, and `#[from]` can only be used for one variant per
+source type. That is a good fit when callers match on exactly what went wrong,
+and each variant has a cause of its own. This crate is a better fit when many
+operations fail for the same few reasons, and what matters is saying which one
+it was.
 
 <br>
 
@@ -172,3 +190,4 @@ assert_eq!(source.to_string(), "Code(42)");
 [`Option`]: https://doc.rust-lang.org/core/option/enum.Option.html
 [`Result`]: https://doc.rust-lang.org/core/result/enum.Result.html
 [`Source`]: https://docs.rs/because/latest/because/derive.Source.html
+[`thiserror`]: https://docs.rs/thiserror
