@@ -15,7 +15,7 @@ pub(super) struct ContextError(());
 /// This is a [`Cell`] since borrowing a `RefCell` can panic.
 #[derive(Default)]
 pub(super) struct Ctxt {
-    errors: Cell<Option<Error>>,
+    errors: Cell<Vec<Error>>,
 }
 
 impl Ctxt {
@@ -26,15 +26,9 @@ impl Ctxt {
     }
 
     pub(super) fn report(&self, error: Error) -> ContextError {
-        let errors = match self.errors.take() {
-            Some(mut errors) => {
-                errors.combine(error);
-                errors
-            }
-            None => error,
-        };
-
-        self.errors.set(Some(errors));
+        let mut errors = self.errors.take();
+        errors.push(error);
+        self.errors.set(errors);
         ContextError(())
     }
 
@@ -42,9 +36,10 @@ impl Ctxt {
     pub(super) fn check(&self) -> Result<(), ContextError> {
         let errors = self.errors.take();
 
-        let result = match &errors {
-            Some(..) => Err(ContextError(())),
-            None => Ok(()),
+        let result = if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(ContextError(()))
         };
 
         self.errors.set(errors);
@@ -52,9 +47,7 @@ impl Ctxt {
     }
 
     pub(super) fn into_compile_error(self) -> TokenStream {
-        self.errors
-            .into_inner()
-            .map(Error::into_compile_error)
-            .unwrap_or_default()
+        let errors = self.errors.into_inner().into_iter();
+        errors.map(Error::into_compile_error).collect()
     }
 }
