@@ -1,0 +1,17 @@
+error: missing #[message("...")] attribute
+  --> tests/ui/recover_message.rs:13:5
+   |
+13 |     Missing,
+   |     ^^^^^^^
+
+error: there is no field `1` for `{1}`
+  --> tests/ui/recover_message.rs:14:15
+   |
+14 |     #[message("Reading {1}")]
+   |               ^^^^^^^^^^^^^
+
+error: a message can't be a union
+  --> tests/ui/recover_message.rs:31:7
+   |
+31 | union Union {
+   |       ^^^^^

@@ -6,14 +6,14 @@ struct MessageList {
 
 #[derive(because::Error)]
 struct SourceList {
-    message: Message,
+    message: ListMessage,
     #[source(debug)]
     cause: Option<Source>,
 }
 
 #[derive(because::Error)]
 struct SourceValue {
-    message: Message,
+    message: ValueMessage,
     #[source = "cause"]
     cause: Option<Source>,
 }
@@ -26,5 +26,13 @@ struct Message;
 enum Source {
     Fmt(std::fmt::Error),
 }
+
+#[derive(because::Message)]
+#[message("Failed")]
+struct ListMessage;
+
+#[derive(because::Message)]
+#[message("Failed")]
+struct ValueMessage;
 
 fn main() {}

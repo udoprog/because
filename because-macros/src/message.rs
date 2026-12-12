@@ -1,12 +1,13 @@
 use proc_macro2::{Ident, Span, TokenStream};
 use quote::{quote, quote_spanned};
-use syn::{Attribute, Data, DeriveInput, Fields};
+use syn::{Attribute, Data, DeriveInput, Fields, Generics};
 
 use super::format::{Arg, Format, Unresolved, Value};
-use super::{ContextError, Ctxt, field, private};
+use super::{ContextError, Ctxt, dummy, field, private};
 
 struct Model<'a> {
     ident: &'a Ident,
+    generics: &'a Generics,
     arms: Vec<Arm<'a>>,
 }
 
@@ -22,10 +23,14 @@ pub(super) fn expand(
     input: &DeriveInput,
     tokens: &mut TokenStream,
 ) -> Result<(), ContextError> {
-    let model = parse(cx, input)?;
-    cx.check()?;
+    let model = parse(cx, input);
 
-    let Model { ident, arms } = model;
+    if let Err(error) = cx.check() {
+        expand_dummy(&model, tokens);
+        return Err(error);
+    }
+
+    let Model { ident, arms, .. } = model;
     let f = Ident::new("f", Span::mixed_site());
 
     let body = if arms.is_empty() {
@@ -47,6 +52,14 @@ pub(super) fn expand(
     });
 
     Ok(())
+}
+
+fn expand_dummy(model: &Model<'_>, tokens: &mut TokenStream) {
+    let Model {
+        ident, generics, ..
+    } = model;
+
+    tokens.extend(dummy::format(ident, generics, "Display"));
 }
 
 fn expand_arm(f: &Ident, arm: &Arm<'_>) -> TokenStream {
@@ -85,16 +98,22 @@ fn expand_arm(f: &Ident, arm: &Arm<'_>) -> TokenStream {
     quote!(#path { #(#members: #bindings),* } => ::core::write!(#f, #string #(, #args)*),)
 }
 
-fn parse<'a>(cx: &Ctxt, input: &'a DeriveInput) -> Result<Model<'a>, ContextError> {
+fn parse<'a>(cx: &Ctxt, input: &'a DeriveInput) -> Model<'a> {
     let ident = &input.ident;
     let mut arms = Vec::new();
 
+    // Arms with a mistake are left out. It has been reported, and there can be
+    // more variants.
     match &input.data {
-        Data::Struct(data) => arms.push(Arm {
-            variant: None,
-            fields: &data.fields,
-            format: parse_format(cx, ident, &input.attrs, &data.fields)?,
-        }),
+        Data::Struct(data) => {
+            if let Ok(format) = parse_format(cx, ident, &input.attrs, &data.fields) {
+                arms.push(Arm {
+                    variant: None,
+                    fields: &data.fields,
+                    format,
+                });
+            }
+        }
         Data::Enum(data) => {
             for attr in super::attributes(&input.attrs, "message") {
                 cx.error(attr, "#[message] has to be on the variants, not the enum");
@@ -103,7 +122,6 @@ fn parse<'a>(cx: &Ctxt, input: &'a DeriveInput) -> Result<Model<'a>, ContextErro
             for variant in &data.variants {
                 let format = parse_format(cx, &variant.ident, &variant.attrs, &variant.fields);
 
-                // Otherwise it has been reported, and there are more variants.
                 if let Ok(format) = format {
                     arms.push(Arm {
                         variant: Some(&variant.ident),
@@ -115,11 +133,15 @@ fn parse<'a>(cx: &Ctxt, input: &'a DeriveInput) -> Result<Model<'a>, ContextErro
         }
         Data::Union(..) => {
             parse_attributes(cx, &input.attrs);
-            return Err(cx.error(ident, "a message can't be a union"));
+            cx.error(ident, "a message can't be a union");
         }
     }
 
-    Ok(Model { ident, arms })
+    Model {
+        ident,
+        generics: &input.generics,
+        arms,
+    }
 }
 
 /// The format of the variant or struct called `name`.

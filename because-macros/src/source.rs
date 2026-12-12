@@ -2,12 +2,14 @@ use std::collections::HashMap;
 
 use proc_macro2::{Ident, Punct, Span, TokenStream, TokenTree};
 use quote::{ToTokens, quote, quote_spanned};
-use syn::{Attribute, Data, DeriveInput, Fields, Type};
+use syn::{Attribute, Data, DeriveInput, Fields, Generics, Type};
 
+use super::dummy::{self, Shape};
 use super::{ContextError, Ctxt, private};
 
 struct Model<'a> {
     ident: &'a Ident,
+    generics: &'a Generics,
     variants: Vec<Variant<'a>>,
 }
 
@@ -19,7 +21,16 @@ struct Variant<'a> {
 
 struct Options {
     kind: Kind,
-    from: bool,
+    from: Convert,
+}
+
+/// Whether the type of a variant is converted into it.
+enum Convert {
+    Yes,
+    No,
+    /// There's a mistake in the variant, which could have been meant as
+    /// `no_from`.
+    Unclear,
 }
 
 /// How a source is turned into something which implements `Error`.
@@ -35,14 +46,23 @@ pub(super) fn expand(
     input: &DeriveInput,
     tokens: &mut TokenStream,
 ) -> Result<(), ContextError> {
-    let model = parse(cx, input)?;
-    cx.check()?;
+    let model = parse(cx, input);
 
-    let Model { ident, variants } = model;
+    if let Err(error) = cx.check() {
+        expand_dummy(&model, tokens);
+        return Err(error);
+    }
+
+    let Model {
+        ident, variants, ..
+    } = model;
+
     let error = Ident::new("error", Span::mixed_site());
     let source = Ident::new("source", Span::mixed_site());
 
-    let froms = variants.iter().filter(|variant| variant.options.from);
+    let froms = variants
+        .iter()
+        .filter(|variant| matches!(variant.options.from, Convert::Yes));
 
     let froms = froms.map(|Variant { name, ty, .. }| {
         quote_spanned! {super::located_at(ty)=>
@@ -103,7 +123,78 @@ pub(super) fn expand(
     Ok(())
 }
 
-fn parse<'a>(cx: &Ctxt, input: &'a DeriveInput) -> Result<Model<'a>, ContextError> {
+fn expand_dummy(model: &Model<'_>, tokens: &mut TokenStream) {
+    let Model {
+        ident,
+        generics,
+        variants,
+    } = model;
+
+    let (_, ty_generics, _) = generics.split_for_impl();
+
+    tokens.extend(dummy::implement(
+        Span::call_site(),
+        generics,
+        quote!(::because::#private::Source for #ident #ty_generics),
+        quote!(Self: ::core::marker::Sized + 'static),
+        quote! {
+            fn as_error(&self) -> &(dyn ::core::error::Error + 'static) {
+                loop {}
+            }
+        },
+    ));
+
+    tokens.extend(dummy::implement(
+        Span::call_site(),
+        generics,
+        quote!(::because::#private::Store for #ident #ty_generics),
+        quote!(Self: ::core::marker::Sized + 'static),
+        quote! {
+            type Source = Self;
+
+            fn store(_: Self) -> Self {
+                loop {}
+            }
+
+            fn load(&self) -> &Self {
+                loop {}
+            }
+        },
+    ));
+
+    for ty in conversions(ident, generics, variants) {
+        tokens.extend(dummy::from(ident, generics, ty));
+    }
+}
+
+/// The types which can be converted without the implementations conflicting.
+fn conversions<'a>(ident: &Ident, generics: &Generics, variants: &[Variant<'a>]) -> Vec<&'a Type> {
+    let mut types = Vec::new();
+    let mut uncertain = Vec::new();
+
+    for Variant { ty, options, .. } in variants {
+        match options.from {
+            // If these conflict, then it's for the same reason as without the
+            // other mistakes.
+            Convert::Yes if !dummy::is_generic(generics, ty) => types.push(*ty),
+            Convert::Yes | Convert::Unclear => uncertain.push(*ty),
+            Convert::No => {}
+        }
+    }
+
+    for ty in uncertain {
+        let shape = Shape::new(generics, ty);
+        let mut others = types.iter().map(|other| Shape::new(generics, other));
+
+        if dummy::can_convert(ident, generics, ty) && !others.any(|other| shape.overlaps(other)) {
+            types.push(ty);
+        }
+    }
+
+    types
+}
+
+fn parse<'a>(cx: &Ctxt, input: &'a DeriveInput) -> Model<'a> {
     let ident = &input.ident;
 
     for attr in super::attributes(&input.attrs, "source") {
@@ -112,22 +203,26 @@ fn parse<'a>(cx: &Ctxt, input: &'a DeriveInput) -> Result<Model<'a>, ContextErro
         cx.error(attr, &message);
     }
 
-    let Data::Enum(data) = &input.data else {
-        return Err(cx.error(ident, "a source has to be an enum"));
-    };
-
     let mut variants = Vec::new();
     let mut types = HashMap::new();
 
-    for variant in &data.variants {
+    let parsed = match &input.data {
+        Data::Enum(data) => data.variants.iter().collect(),
+        _ => {
+            cx.error(ident, "a source has to be an enum");
+            Vec::new()
+        }
+    };
+
+    for variant in parsed {
         // Otherwise it has been reported, and there are more variants.
-        let Ok(parsed) = parse_variant(cx, variant) else {
+        let Ok(mut parsed) = parse_variant(cx, variant) else {
             continue;
         };
 
-        let Variant { name, ty, options } = &parsed;
+        let Variant { name, ty, options } = &mut parsed;
 
-        if options.from {
+        if let Convert::Yes = options.from {
             // Types can only be compared as they are written. For those which
             // turn out to be the same anyway, the compiler reports conflicting
             // implementations.
@@ -140,6 +235,8 @@ fn parse<'a>(cx: &Ctxt, input: &'a DeriveInput) -> Result<Model<'a>, ContextErro
                     so one of them has to be marked with #[source(no_from)]"
                 );
                 cx.error(quote!(#name #fields), &message);
+                // The first one is converted already.
+                options.from = Convert::No;
             } else {
                 types.insert(written, *name);
             }
@@ -148,61 +245,71 @@ fn parse<'a>(cx: &Ctxt, input: &'a DeriveInput) -> Result<Model<'a>, ContextErro
         variants.push(parsed);
     }
 
-    Ok(Model { ident, variants })
+    Model {
+        ident,
+        generics: &input.generics,
+        variants,
+    }
 }
 
+/// This fails if it's unclear what the type of the variant is.
 fn parse_variant<'a>(cx: &Ctxt, variant: &'a syn::Variant) -> Result<Variant<'a>, ContextError> {
     let name = &variant.ident;
-    let options = parse_options(cx, &variant.attrs);
-    let mut misplaced = None;
+    let mut options = parse_options(cx, &variant.attrs);
+    let mut is_clear = true;
 
     for field in &variant.fields {
         for attr in super::attributes(&field.attrs, "source") {
-            misplaced = Some(cx.error(attr, "#[source] has to be on the variant, not its field"));
+            cx.error(attr, "#[source] has to be on the variant, not its field");
+            is_clear = false;
         }
     }
 
-    let field = match &variant.fields {
-        Fields::Unnamed(fields) if fields.unnamed.len() == 1 => fields.unnamed.first(),
+    let mut fields = variant.fields.iter();
+
+    let field = match (fields.next(), fields.next()) {
+        (Some(field), None) => Some(field),
         _ => None,
     };
 
-    let Some(field) = field else {
-        return Err(cx.error(name, "a source variant must have exactly one unnamed field"));
+    let ty = match (field, &variant.fields) {
+        (Some(field), Fields::Unnamed(..)) => &field.ty,
+        (field, _) => {
+            let error = cx.error(name, "a source variant must have exactly one unnamed field");
+            is_clear = false;
+            // The type of a single named field is still known.
+            &field.ok_or(error)?.ty
+        }
     };
 
-    match misplaced {
-        Some(error) => Err(error),
-        None => Ok(Variant {
-            name,
-            ty: &field.ty,
-            options: options?,
-        }),
+    if let (Convert::Yes, false) = (&options.from, is_clear) {
+        options.from = Convert::Unclear;
     }
+
+    Ok(Variant { name, ty, options })
 }
 
 /// Parse the options in all of the `#[source(..)]` attributes on a variant.
-///
-/// This fails if something in them can't be understood. It could have been
-/// meant as any of the options.
-fn parse_options(cx: &Ctxt, attrs: &[Attribute]) -> Result<Options, ContextError> {
+fn parse_options(cx: &Ctxt, attrs: &[Attribute]) -> Options {
     const EXPECTED: &str = "expected one of `debug`, `display`, or `no_from`";
 
     let mut debug = false;
     let mut display = false;
     let mut no_from = false;
-    let mut unclear = None;
+    let mut is_clear = true;
 
     for attr in super::attributes(attrs, "source") {
         let Some(list) = super::arguments(attr) else {
             let message = "expected options in parentheses, as in #[source(debug)]";
-            unclear = Some(cx.error(attr, message));
+            cx.error(attr, message);
+            is_clear = false;
             continue;
         };
 
         for (option, comma) in split(list.tokens.clone()) {
             if option.is_empty() {
-                unclear = Some(cx.error(comma, EXPECTED));
+                cx.error(comma, EXPECTED);
+                is_clear = false;
                 continue;
             }
 
@@ -213,7 +320,8 @@ fn parse_options(cx: &Ctxt, attrs: &[Attribute]) -> Result<Options, ContextError
                 Ok("display") => (&mut display, debug),
                 Ok("no_from") => (&mut no_from, false),
                 _ => {
-                    unclear = Some(cx.error(option, EXPECTED));
+                    cx.error(option, EXPECTED);
+                    is_clear = false;
                     continue;
                 }
             };
@@ -228,18 +336,18 @@ fn parse_options(cx: &Ctxt, attrs: &[Attribute]) -> Result<Options, ContextError
         }
     }
 
-    if let Some(error) = unclear {
-        return Err(error);
-    }
-
-    Ok(Options {
+    Options {
         kind: match (debug, display) {
             (true, _) => Kind::Debug,
             (_, true) => Kind::Display,
             _ => Kind::Error,
         },
-        from: !no_from,
-    })
+        from: match (no_from, is_clear) {
+            (true, _) => Convert::No,
+            (false, true) => Convert::Yes,
+            (false, false) => Convert::Unclear,
+        },
+    }
 }
 
 /// Split at the commas. The parsers in syn stop at the first error, but this

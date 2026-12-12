@@ -7,7 +7,7 @@ struct MessageOnError {
 #[derive(because::Error)]
 #[source]
 struct SourceOnError {
-    message: OnEnum,
+    message: Message,
     source: Option<DebugOnEnum>,
 }
 
@@ -46,5 +46,9 @@ enum DebugOnEnum {
 enum OnSourceField {
     Code(#[source(debug)] u32),
 }
+
+#[derive(because::Message)]
+#[message("Failed")]
+struct Message;
 
 fn main() {}

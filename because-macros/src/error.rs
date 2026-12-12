@@ -4,15 +4,17 @@ use proc_macro2::{Span, TokenStream};
 use quote::{quote, quote_spanned};
 use syn::ext::IdentExt;
 use syn::spanned::Spanned;
-use syn::{Data, DeriveInput, Error, Fields, Ident, Meta, Type};
+use syn::{Data, DeriveInput, Error, Fields, GenericParam, Generics, Ident, Meta, Type, TypeParam};
 
-use super::{ContextError, Ctxt, private};
+use super::{ContextError, Ctxt, dummy, private};
 
 struct Model<'a> {
     ident: &'a Ident,
+    generics: &'a Generics,
     fields: Vec<Field<'a>>,
-    message: &'a syn::Field,
-    source: Option<&'a syn::Field>,
+    message: Result<&'a syn::Field, ContextError>,
+    /// This fails if there is a source, but not which field it is.
+    source: Result<Option<&'a syn::Field>, ContextError>,
 }
 
 struct Field<'a> {
@@ -32,15 +34,23 @@ pub(super) fn expand(
     input: &DeriveInput,
     tokens: &mut TokenStream,
 ) -> Result<(), ContextError> {
-    let model = parse(cx, input)?;
-    cx.check()?;
+    let model = parse(cx, input);
+
+    if let Err(error) = cx.check() {
+        expand_dummy(&model, tokens);
+        return Err(error);
+    }
 
     let Model {
         ident,
         fields,
         message,
         source,
+        ..
     } = model;
+
+    let message = message?;
+    let source = source?;
 
     let (message, message_ty) = (&message.ident, &message.ty);
     let source = source.map(|source| (&source.ident, &source.ty));
@@ -158,7 +168,100 @@ pub(super) fn expand(
     Ok(())
 }
 
-fn parse<'a>(cx: &Ctxt, input: &'a DeriveInput) -> Result<Model<'a>, ContextError> {
+fn expand_dummy(model: &Model<'_>, tokens: &mut TokenStream) {
+    let Model {
+        ident,
+        generics,
+        message,
+        source,
+        ..
+    } = model;
+
+    let (_, ty_generics, _) = generics.split_for_impl();
+
+    tokens.extend(dummy::format(ident, generics, "Display"));
+    tokens.extend(dummy::format(ident, generics, "Debug"));
+    tokens.extend(dummy::implement(
+        Span::call_site(),
+        generics,
+        quote!(::core::error::Error for #ident #ty_generics),
+        TokenStream::new(),
+        TokenStream::new(),
+    ));
+
+    let Ok(message) = message else {
+        return;
+    };
+
+    let message_ty = &message.ty;
+
+    if dummy::can_convert(ident, generics, message_ty) {
+        tokens.extend(dummy::from(ident, generics, message_ty));
+    }
+
+    // `Because` requires `Message`.
+    if !dummy::can_be_message(generics, message_ty) {
+        return;
+    }
+
+    let span = super::located_at(message_ty);
+
+    tokens.extend(dummy::implement(
+        span,
+        generics,
+        quote_spanned!(span=> ::because::#private::Message for #message_ty),
+        // Type parameters can be `?Sized`.
+        quote_spanned! {span=>
+            Self: ::core::marker::Sized,
+            #ident #ty_generics: ::core::marker::Sized
+        },
+        quote_spanned! {span=>
+            type Error = #ident #ty_generics;
+
+            fn into_error(self) -> #ident #ty_generics {
+                loop {}
+            }
+        },
+    ));
+
+    let source_ty = match source {
+        Ok(Some(source)) => Some(&source.ty),
+        Ok(None) => return,
+        // It's unclear what it can be filled with, so any cause will do.
+        Err(_) => None,
+    };
+
+    let Generics {
+        params,
+        where_clause,
+        ..
+    } = generics;
+
+    let param = type_param(quote!(#ident #message_ty #source_ty #params #where_clause));
+    let fill = source_ty.map(|ty| quote!(#ty: ::because::#private::Fill<#param>,));
+
+    let mut generics = Generics::clone(generics);
+    let type_param = TypeParam::from(param.clone());
+    generics.params.push(GenericParam::Type(type_param));
+
+    tokens.extend(dummy::implement(
+        Span::call_site(),
+        &generics,
+        quote!(::because::#private::Because<#param, #ident #ty_generics> for #message_ty),
+        quote! {
+            Self: ::core::marker::Sized,
+            #ident #ty_generics: ::core::marker::Sized,
+            #fill
+        },
+        quote! {
+            fn because(self, _: #param) -> #ident #ty_generics {
+                loop {}
+            }
+        },
+    ));
+}
+
+fn parse<'a>(cx: &Ctxt, input: &'a DeriveInput) -> Model<'a> {
     let ident = &input.ident;
 
     let fields = match &input.data {
@@ -166,17 +269,17 @@ fn parse<'a>(cx: &Ctxt, input: &'a DeriveInput) -> Result<Model<'a>, ContextErro
         _ => Vec::new(),
     };
 
-    let message = find(cx, input, &fields, "message");
+    let mut message = find(cx, input, &fields, "message");
     let source = find(cx, input, &fields, "source");
 
-    if let (Ok(Some(message)), Ok(Some(source))) = (&message, &source) {
-        if ptr::eq(*message, *source) {
-            let span = source.ident.as_ref().map_or(source.ty.span(), Ident::span);
+    if let (Ok(Some(first)), Ok(Some(second))) = (&message, &source) {
+        if ptr::eq(*first, *second) {
+            let span = second.ident.as_ref().map_or(second.ty.span(), Ident::span);
 
-            cx.report(Error::new(
+            message = Err(cx.report(Error::new(
                 span,
                 "the same field can't be both the message and the source",
-            ));
+            )));
         }
     }
 
@@ -189,27 +292,30 @@ fn parse<'a>(cx: &Ctxt, input: &'a DeriveInput) -> Result<Model<'a>, ContextErro
         }
     }
 
-    match &input.data {
+    let wrong_item = match &input.data {
         Data::Struct(data) => match &data.fields {
-            Fields::Named(..) => {}
-            _ => return Err(cx.error(ident, "an error must have named fields")),
+            Fields::Named(..) => None,
+            _ => Some(cx.error(ident, "an error must have named fields")),
         },
-        _ => return Err(cx.error(ident, "an error has to be a struct")),
-    }
-
-    let Some(message) = message? else {
-        return Err(cx.error(
-            ident,
-            "missing a field named `message` or marked with #[message]",
-        ));
+        _ => Some(cx.error(ident, "an error has to be a struct")),
     };
 
-    let source = source?;
+    let message = match (message, wrong_item) {
+        (Ok(Some(message)), _) => Ok(message),
+        (Err(error), _) | (Ok(None), Some(error)) => Err(error),
+        (Ok(None), None) => Err(cx.error(
+            ident,
+            "missing a field named `message` or marked with #[message]",
+        )),
+    };
+
+    let is_message = |field| matches!(message, Ok(message) if ptr::eq(field, message));
+    let is_source = |field| matches!(source, Ok(Some(source)) if ptr::eq(field, source));
 
     let fields = fields.into_iter().filter_map(|field| {
-        let role = if ptr::eq(field, message) {
+        let role = if is_message(field) {
             Role::Message
-        } else if source.is_some_and(|source| ptr::eq(field, source)) {
+        } else if is_source(field) {
             Role::Source
         } else {
             Role::Other
@@ -222,12 +328,15 @@ fn parse<'a>(cx: &Ctxt, input: &'a DeriveInput) -> Result<Model<'a>, ContextErro
         })
     });
 
-    Ok(Model {
+    let fields = fields.collect();
+
+    Model {
         ident,
-        fields: fields.collect(),
+        generics: &input.generics,
+        fields,
         message,
         source,
-    })
+    }
 }
 
 /// Find the field marked with the attribute `#[name]`, or else the one that is

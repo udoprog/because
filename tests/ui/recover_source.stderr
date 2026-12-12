@@ -1,0 +1,47 @@
+error: `Read` has the same type, so one of them has to be marked with #[source(no_from)]
+  --> tests/ui/recover_source.rs:23:5
+   |
+23 |     Write(io::Error),
+   |     ^^^^^^^^^^^^^^^^
+
+error: expected one of `debug`, `display`, or `no_from`
+  --> tests/ui/recover_source.rs:25:14
+   |
+25 |     #[source(nofrom)]
+   |              ^^^^^^
+
+error: only one of `debug` and `display` can be used
+  --> tests/ui/recover_source.rs:27:21
+   |
+27 |     #[source(debug, display)]
+   |                     ^^^^^^^
+
+error: expected one of `debug`, `display`, or `no_from`
+  --> tests/ui/recover_source.rs:29:14
+   |
+29 |     #[source(dbg)]
+   |              ^^^
+
+error: a source variant must have exactly one unnamed field
+  --> tests/ui/recover_source.rs:31:5
+   |
+31 |     ParseFloat {
+   |     ^^^^^^^^^^
+
+error: #[source] has to be on the variant, not its field
+  --> tests/ui/recover_source.rs:34:10
+   |
+34 |     Utf8(#[source(debug)] std::str::Utf8Error),
+   |          ^^^^^^^^^^^^^^^^
+
+error: a source variant must have exactly one unnamed field
+  --> tests/ui/recover_source.rs:35:5
+   |
+35 |     Unit,
+   |     ^^^^
+
+error: a source has to be an enum
+  --> tests/ui/recover_source.rs:49:8
+   |
+49 | struct Struct {
+   |        ^^^^^^

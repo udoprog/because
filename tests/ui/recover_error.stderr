@@ -1,0 +1,31 @@
+error: a field can't have a default value, it's filled in with `Default::default()`
+  --> tests/ui/recover_error.rs:12:26
+   |
+12 |         pub retries: u32 = 3,
+   |                          ^^^
+
+error: only one #[source] attribute can be used
+  --> tests/ui/recover_error.rs:34:9
+   |
+34 |         #[source]
+   |         ^^^^^^^^^
+
+error: missing a field named `message` or marked with #[message]
+  --> tests/ui/recover_error.rs:45:16
+   |
+45 |     pub struct Error {
+   |                ^^^^^
+
+error: an error has to be a struct
+  --> tests/ui/recover_error.rs:52:14
+   |
+52 |     pub enum Error {
+   |              ^^^^^
+
+error[E0658]: default values on fields are experimental
+  --> tests/ui/recover_error.rs:12:25
+   |
+12 |         pub retries: u32 = 3,
+   |                         ^^^^
+   |
+   = note: see issue #132162 <https://github.com/rust-lang/rust/issues/132162> for more information

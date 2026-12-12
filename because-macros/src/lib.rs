@@ -24,6 +24,7 @@ use syn::{
 use self::ctxt::{ContextError, Ctxt};
 
 mod ctxt;
+mod dummy;
 mod error;
 mod field;
 mod format;
@@ -542,7 +543,8 @@ pub fn derive_source(input: proc_macro::TokenStream) -> proc_macro::TokenStream 
 }
 
 /// Writes the code of a derive to the token stream. If anything in the input is
-/// wrong, it's reported to the context and nothing is written.
+/// wrong, it's reported to the context, and what's written are dummies which
+/// keep the compiler from reporting the missing implementations too.
 type Expand = fn(&Ctxt, &DeriveInput, &mut TokenStream) -> Result<(), ContextError>;
 
 fn derive(input: proc_macro::TokenStream, expand: Expand) -> proc_macro::TokenStream {
@@ -551,7 +553,11 @@ fn derive(input: proc_macro::TokenStream, expand: Expand) -> proc_macro::TokenSt
 
     match try_derive(&cx, input, expand, &mut tokens) {
         Ok(()) => tokens.into(),
-        Err(_) => cx.into_compile_error().into(),
+        Err(_) => {
+            let mut errors = cx.into_compile_error();
+            errors.extend(tokens);
+            errors.into()
+        }
     }
 }
 
@@ -563,8 +569,7 @@ fn try_derive(
 ) -> Result<(), ContextError> {
     let input = syn::parse(input).map_err(|error| cx.report(error))?;
     no_generics(cx, &input);
-    expand(cx, &input, tokens)?;
-    cx.check()
+    expand(cx, &input, tokens)
 }
 
 fn no_generics(cx: &Ctxt, input: &DeriveInput) {

@@ -1,0 +1,79 @@
+error: generic parameters are not supported
+  --> tests/ui/recover_generics.rs:12:21
+   |
+12 |     pub struct Error<T, const N: usize = 1>
+   |                     ^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `where` clauses are not supported
+  --> tests/ui/recover_generics.rs:13:5
+   |
+13 | /     where
+14 | |         T: Debug + 'static,
+   | |___________________________^
+
+error: generic parameters are not supported
+  --> tests/ui/recover_generics.rs:22:23
+   |
+22 |     pub struct Message<T, const N: usize>(pub [T; N])
+   |                       ^^^^^^^^^^^^^^^^^^^
+
+error: `where` clauses are not supported
+  --> tests/ui/recover_generics.rs:23:5
+   |
+23 | /     where
+24 | |         T: Debug + 'static;
+   | |__________________________^
+
+error: generic parameters are not supported
+  --> tests/ui/recover_generics.rs:29:20
+   |
+29 |     pub enum Source<T: Debug + 'static> {
+   |                    ^^^^^^^^^^^^^^^^^^^^
+
+error: generic parameters are not supported
+  --> tests/ui/recover_generics.rs:39:21
+   |
+39 |     pub struct Error<'a> {
+   |                     ^^^^
+
+error: generic parameters are not supported
+  --> tests/ui/recover_generics.rs:46:23
+   |
+46 |     pub struct Message<'a>(pub &'a str);
+   |                       ^^^^
+
+error: generic parameters are not supported
+  --> tests/ui/recover_generics.rs:49:20
+   |
+49 |     pub enum Source<'a> {
+   |                    ^^^^
+
+error: generic parameters are not supported
+  --> tests/ui/recover_generics.rs:60:21
+   |
+60 |     pub struct Error<'a, T: ?Sized + 'static> {
+   |                     ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: generic parameters are not supported
+  --> tests/ui/recover_generics.rs:70:20
+   |
+70 |     pub enum Source<'a, T: ?Sized + 'static> {
+   |                    ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: generic parameters are not supported
+  --> tests/ui/recover_generics.rs:80:18
+   |
+80 | struct Projection<I: Iterator> {
+   |                  ^^^^^^^^^^^^^
+
+error: generic parameters are not supported
+  --> tests/ui/recover_generics.rs:85:13
+   |
+85 | struct Boxed<T> {
+   |             ^^^
+
+error: generic parameters are not supported
+  --> tests/ui/recover_generics.rs:90:16
+   |
+90 | struct Borrowed<'a, T> {
+   |                ^^^^^^^
