@@ -253,7 +253,51 @@ where
 {
     /// Attach a message to something that failed, turning it into an error.
     ///
-    /// See the [trait level documentation][Context] for more.
+    /// The message is built even if nothing failed. Use
+    /// [`with_context`][Context::with_context] if that is expensive.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::error::Error as _;
+    /// use std::num::ParseIntError;
+    ///
+    /// use because::Context;
+    ///
+    /// #[derive(because::Error)]
+    /// struct Error {
+    ///     message: Message,
+    ///     source: Option<Source>,
+    /// }
+    ///
+    /// #[derive(because::Message)]
+    /// enum Message {
+    ///     #[message("Missing port")]
+    ///     MissingPort,
+    ///     #[message("Parsing port")]
+    ///     ParsingPort,
+    /// }
+    ///
+    /// #[derive(Debug, because::Source)]
+    /// enum Source {
+    ///     ParseInt(ParseIntError),
+    /// }
+    ///
+    /// fn port(port: Option<&str>) -> Result<u16, Error> {
+    ///     let port = port.context(Message::MissingPort)?;
+    ///     port.parse().context(Message::ParsingPort)
+    /// }
+    ///
+    /// assert_eq!(port(Some("80")).unwrap(), 80);
+    ///
+    /// let error = port(None).unwrap_err();
+    /// assert_eq!(error.to_string(), "Missing port");
+    /// assert!(error.source().is_none());
+    ///
+    /// let error = port(Some("http")).unwrap_err();
+    /// assert_eq!(error.to_string(), "Parsing port");
+    /// assert!(error.source().unwrap().is::<ParseIntError>());
+    /// ```
     fn context(self, message: M) -> Result<T, M::Error>;
 
     /// Like [`context`][Context::context], but the message is only built if
@@ -262,24 +306,44 @@ where
     /// # Examples
     ///
     /// ```
+    /// use std::error::Error as _;
+    /// use std::num::ParseIntError;
+    ///
     /// use because::Context;
     ///
     /// #[derive(because::Error)]
     /// struct Error {
     ///     message: Message,
+    ///     source: Option<Source>,
     /// }
     ///
     /// #[derive(because::Message)]
     /// enum Message {
     ///     #[message("Missing {_0}")]
     ///     Missing(String),
+    ///     #[message("Parsing {_0}")]
+    ///     Parsing(String),
     /// }
     ///
-    /// fn port(port: Option<u16>, name: &str) -> Result<u16, Error> {
-    ///     port.with_context(|| Message::Missing(name.to_owned()))
+    /// #[derive(Debug, because::Source)]
+    /// enum Source {
+    ///     ParseInt(ParseIntError),
     /// }
     ///
-    /// assert_eq!(port(None, "port").unwrap_err().to_string(), "Missing port");
+    /// fn number(value: Option<&str>, name: &str) -> Result<u16, Error> {
+    ///     let value = value.with_context(|| Message::Missing(name.to_owned()))?;
+    ///     value.parse().with_context(|| Message::Parsing(name.to_owned()))
+    /// }
+    ///
+    /// assert_eq!(number(Some("80"), "port").unwrap(), 80);
+    ///
+    /// let error = number(None, "port").unwrap_err();
+    /// assert_eq!(error.to_string(), "Missing port");
+    /// assert!(error.source().is_none());
+    ///
+    /// let error = number(Some("http"), "port").unwrap_err();
+    /// assert_eq!(error.to_string(), "Parsing port");
+    /// assert!(error.source().unwrap().is::<ParseIntError>());
     /// ```
     fn with_context<F>(self, message: F) -> Result<T, M::Error>
     where

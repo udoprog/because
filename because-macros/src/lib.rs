@@ -6,6 +6,8 @@
 //!
 //! [`because`]: https://docs.rs/because
 
+#![deny(missing_docs)]
+
 use proc_macro2::TokenStream;
 use syn::{DeriveInput, Error, Result};
 
@@ -32,8 +34,144 @@ mod source;
 /// message decides which error is built, a message type can belong to only one
 /// error.
 ///
+/// # Examples
+///
+/// The fields are found by their names:
+///
+/// ```
+/// use std::error::Error as _;
+/// use std::num::ParseIntError;
+///
+/// use because::Context;
+///
+/// #[derive(because::Error)]
+/// struct Error {
+///     message: Message,
+///     source: Option<Source>,
+/// }
+///
+/// #[derive(because::Message)]
+/// enum Message {
+///     #[message("Parsing port")]
+///     ParsingPort,
+/// }
+///
+/// #[derive(Debug, because::Source)]
+/// enum Source {
+///     ParseInt(ParseIntError),
+/// }
+///
+/// fn port(string: &str) -> Result<u16, Error> {
+///     string.parse().context(Message::ParsingPort)
+/// }
+///
+/// assert_eq!(port("80").unwrap(), 80);
+///
+/// let error = port("http").unwrap_err();
+/// assert_eq!(error.to_string(), "Parsing port");
+/// assert_eq!(error.source().unwrap().to_string(), "invalid digit found in string");
+/// ```
+///
+/// Boxing the source keeps the error small, and requires the `alloc` feature.
+/// Nothing else changes:
+///
+/// ```
+/// # use std::error::Error as _;
+/// # use std::num::ParseIntError;
+/// #
+/// # use because::Context;
+/// #
+/// #[derive(because::Error)]
+/// struct Error {
+///     message: Message,
+///     source: Option<Box<Source>>,
+/// }
+/// #
+/// # #[derive(because::Message)]
+/// # #[message("Parsing port")]
+/// # struct Message;
+/// #
+/// # #[derive(Debug, because::Source)]
+/// # enum Source {
+/// #     ParseInt(ParseIntError),
+/// # }
+///
+/// let error = "http".parse::<u16>().context(Message).unwrap_err();
+/// assert!(error.source().unwrap().is::<ParseIntError>());
+/// ```
+///
+/// Fields with other names are marked, and the remaining ones get their default
+/// value:
+///
+/// ```
+/// use std::error::Error as _;
+/// use std::str::Utf8Error;
+///
+/// use because::Context;
+///
+/// #[derive(because::Error)]
+/// struct Error {
+///     #[message]
+///     operation: Operation,
+///     #[source]
+///     cause: Option<Cause>,
+///     retries: u32,
+/// }
+///
+/// #[derive(because::Message)]
+/// #[message("Decoding name")]
+/// struct Operation;
+///
+/// #[derive(Debug, because::Source)]
+/// enum Cause {
+///     Utf8(Utf8Error),
+/// }
+///
+/// let mut error = std::str::from_utf8(b"\xff").context(Operation).unwrap_err();
+/// assert_eq!(error.to_string(), "Decoding name");
+/// assert!(error.source().unwrap().is::<Utf8Error>());
+/// assert_eq!(error.retries, 0);
+///
+/// error.retries += 1;
+/// assert_eq!(error.retries, 1);
+/// ```
+///
+/// An error without a source is built from its message, using either `From` or
+/// `?`:
+///
+/// ```
+/// use std::error::Error as _;
+///
+/// #[derive(because::Error)]
+/// struct Error {
+///     message: Message,
+/// }
+///
+/// #[derive(because::Message)]
+/// #[message("Not a multiple of four")]
+/// struct Message;
+///
+/// fn check(len: usize) -> Result<(), Error> {
+///     if len % 4 != 0 {
+///         Err(Message)?;
+///     }
+///
+///     Ok(())
+/// }
+///
+/// assert!(check(8).is_ok());
+///
+/// let error = check(7).unwrap_err();
+/// assert_eq!(error.to_string(), "Not a multiple of four");
+/// assert!(error.source().is_none());
+///
+/// assert_eq!(Error::from(Message).to_string(), "Not a multiple of four");
+/// ```
+///
 /// [crate documentation]: https://docs.rs/because
 /// [`Context`]: https://docs.rs/because/latest/because/trait.Context.html
+/// [`core::error::Error`]: https://doc.rust-lang.org/core/error/trait.Error.html
+/// [`Default::default()`]: https://doc.rust-lang.org/core/default/trait.Default.html#tymethod.default
 /// [`Message`]: macro@Message
 /// [`Source`]: macro@Source
 #[proc_macro_derive(Error, attributes(message, source))]
@@ -47,11 +185,66 @@ pub fn derive_error(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// Every variant, or the struct itself, needs a `#[message("...")]` attribute.
 /// The format string can refer to named fields by name, and to unnamed ones as
 /// `_0`, `_1`, and so on. Format arguments can follow the string, where fields
-/// are available as references:
+/// are available as references.
 ///
-/// ```ignore
-/// #[message("Sending {} bytes", _0.len())]
-/// Sending(Vec<u8>),
+/// # Examples
+///
+/// An enum has one message for each variant:
+///
+/// ```
+/// use because::Context;
+///
+/// #[derive(because::Error)]
+/// struct Error {
+///     message: Message,
+/// }
+///
+/// #[derive(because::Message)]
+/// enum Message {
+///     #[message("Missing header")]
+///     MissingHeader,
+///     #[message("Missing key {_0:?} in section {_1}")]
+///     MissingKey(&'static str, u32),
+///     #[message("Missing byte at {offset:#x}")]
+///     MissingByte { offset: usize },
+///     #[message("No match in {len} bytes: {}", _0.escape_ascii(), len = _0.len())]
+///     NoMatch(Vec<u8>),
+/// }
+///
+/// fn byte(bytes: &[u8], offset: usize) -> Result<u8, Error> {
+///     bytes.get(offset).copied().context(Message::MissingByte { offset })
+/// }
+///
+/// assert_eq!(byte(b"abc", 1).unwrap(), b'b');
+/// assert_eq!(byte(b"abc", 16).unwrap_err().to_string(), "Missing byte at 0x10");
+///
+/// assert_eq!(Message::MissingHeader.to_string(), "Missing header");
+///
+/// let message = Message::MissingKey("name", 2);
+/// assert_eq!(message.to_string(), "Missing key \"name\" in section 2");
+///
+/// let message = Message::NoMatch(b"abc\n".to_vec());
+/// assert_eq!(message.to_string(), "No match in 4 bytes: abc\\n");
+/// ```
+///
+/// A struct has a single one:
+///
+/// ```
+/// use because::Context;
+///
+/// #[derive(because::Error)]
+/// struct Error {
+///     message: MissingUser,
+/// }
+///
+/// #[derive(because::Message)]
+/// #[message("Missing user {id}")]
+/// struct MissingUser {
+///     id: u32,
+/// }
+///
+/// let error = None::<&str>.context(MissingUser { id: 42 }).unwrap_err();
+/// assert_eq!(error.to_string(), "Missing user 42");
 /// ```
 ///
 /// [crate documentation]: https://docs.rs/because
@@ -73,7 +266,128 @@ pub fn derive_message(input: proc_macro::TokenStream) -> proc_macro::TokenStream
 /// * `#[source(no_from)]` doesn't implement `From`, which is necessary when more
 ///   than one variant has the same type.
 ///
+/// # Examples
+///
+/// The cause is returned by [`Error::source`], and can be downcast to its
+/// original type:
+///
+/// ```
+/// use std::error::Error as _;
+/// use std::num::{IntErrorKind, ParseFloatError, ParseIntError};
+///
+/// use because::Context;
+///
+/// #[derive(because::Error)]
+/// struct Error {
+///     message: Message,
+///     source: Option<Source>,
+/// }
+///
+/// #[derive(because::Message)]
+/// enum Message {
+///     #[message("Parsing width")]
+///     Width,
+///     #[message("Parsing scale")]
+///     Scale,
+/// }
+///
+/// #[derive(Debug, because::Source)]
+/// enum Source {
+///     ParseInt(ParseIntError),
+///     ParseFloat(ParseFloatError),
+/// }
+///
+/// fn parse(width: &str, scale: &str) -> Result<(u8, f32), Error> {
+///     let width = width.parse().context(Message::Width)?;
+///     let scale = scale.parse().context(Message::Scale)?;
+///     Ok((width, scale))
+/// }
+///
+/// assert_eq!(parse("10", "1.5").unwrap(), (10, 1.5));
+///
+/// let error = parse("256", "1.5").unwrap_err();
+/// let source = error.source().unwrap();
+/// let source = source.downcast_ref::<ParseIntError>().unwrap();
+/// assert_eq!(source.kind(), &IntErrorKind::PosOverflow);
+///
+/// let error = parse("10", "big").unwrap_err();
+/// assert!(error.source().unwrap().is::<ParseFloatError>());
+/// ```
+///
+/// Causes which don't implement [`core::error::Error`] use `debug` or `display`:
+///
+/// ```
+/// use std::error::Error as _;
+///
+/// use because::Context;
+///
+/// #[derive(because::Error)]
+/// struct Error {
+///     message: Message,
+///     source: Option<Source>,
+/// }
+///
+/// #[derive(because::Message)]
+/// #[message("Calling device")]
+/// struct Message;
+///
+/// #[derive(Debug)]
+/// struct Code(u32);
+///
+/// #[derive(Debug, because::Source)]
+/// enum Source {
+///     #[source(debug)]
+///     Code(Code),
+///     #[source(display)]
+///     Text(String),
+/// }
+///
+/// let error = Err::<(), _>(Code(42)).context(Message).unwrap_err();
+/// assert_eq!(error.source().unwrap().to_string(), "Code(42)");
+///
+/// let text = String::from("device is busy");
+/// let error = Err::<(), _>(text).context(Message).unwrap_err();
+/// assert_eq!(error.source().unwrap().to_string(), "device is busy");
+/// ```
+///
+/// A variant without `From` is picked by hand:
+///
+/// ```
+/// use std::error::Error as _;
+///
+/// use because::Context;
+///
+/// #[derive(because::Error)]
+/// struct Error {
+///     message: Message,
+///     source: Option<Source>,
+/// }
+///
+/// #[derive(because::Message)]
+/// #[message("Running script")]
+/// struct Message;
+///
+/// #[derive(Debug, because::Source)]
+/// enum Source {
+///     #[source(display)]
+///     Syntax(String),
+///     #[source(display, no_from)]
+///     Runtime(String),
+/// }
+///
+/// let result = Err::<(), _>(String::from("unexpected `}`"));
+/// let error = result.context(Message).unwrap_err();
+/// assert!(matches!(error.source, Some(Source::Syntax(_))));
+///
+/// let result = Err::<(), _>(String::from("out of memory"));
+/// let error = result.map_err(Source::Runtime).context(Message).unwrap_err();
+/// assert!(matches!(error.source, Some(Source::Runtime(_))));
+/// assert_eq!(error.source().unwrap().to_string(), "out of memory");
+/// ```
+///
 /// [crate documentation]: https://docs.rs/because
+/// [`core::error::Error`]: https://doc.rust-lang.org/core/error/trait.Error.html
+/// [`Error::source`]: https://doc.rust-lang.org/core/error/trait.Error.html#method.source
 #[proc_macro_derive(Source, attributes(source))]
 pub fn derive_source(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
     expand(input, source::expand)

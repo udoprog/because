@@ -26,3 +26,6 @@ proc-macro = true
 proc-macro2 = "1.0.56"
 quote = "1.0.26"
 syn = "3.0.9"
+
+[dev-dependencies]
+because = { path = ".." }
