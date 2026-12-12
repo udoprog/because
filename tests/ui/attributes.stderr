@@ -1,0 +1,59 @@
+error: missing #[message("...")] attribute
+ --> tests/ui/attributes.rs:3:5
+  |
+3 |     Missing,
+  |     ^^^^^^^
+
+error: duplicate #[message("...")] attribute
+ --> tests/ui/attributes.rs:5:5
+  |
+5 |     #[message("b")]
+  |     ^
+
+error: expected string literal
+ --> tests/ui/attributes.rs:7:15
+  |
+7 |     #[message(a)]
+  |               ^
+
+error: a source variant must have exactly one unnamed field
+  --> tests/ui/attributes.rs:13:5
+   |
+13 |     Unit,
+   |     ^^^^
+
+error: a source variant must have exactly one unnamed field
+  --> tests/ui/attributes.rs:14:5
+   |
+14 |     Two(u32, u32),
+   |     ^^^
+
+error: expected one of `debug`, `display`, or `no_from`
+  --> tests/ui/attributes.rs:15:14
+   |
+15 |     #[source(other)]
+   |              ^^^^^
+
+error: only one of `debug` and `display` can be used
+  --> tests/ui/attributes.rs:17:21
+   |
+17 |     #[source(debug, display)]
+   |                     ^^^^^^^
+
+error: missing a field named `message` or marked with #[message]
+  --> tests/ui/attributes.rs:22:8
+   |
+22 | struct NoMessage {
+   |        ^^^^^^^^^
+
+error: an error has to be a struct
+  --> tests/ui/attributes.rs:27:6
+   |
+27 | enum NotStruct {}
+   |      ^^^^^^^^^
+
+error: generic parameters are not supported
+  --> tests/ui/attributes.rs:31:15
+   |
+31 | struct Generic<T>(T);
+   |               ^^^

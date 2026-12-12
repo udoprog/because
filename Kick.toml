@@ -1,0 +1,2 @@
+[[version_group]]
+crates = ["because", "because-macros"]

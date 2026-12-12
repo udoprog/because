@@ -1,0 +1,29 @@
+[package]
+name = "because"
+version = "0.1.0"
+authors = ["John-John Tedro <udoprog@tedro.se>"]
+edition = "2024"
+rust-version = "1.85"
+description = "Errors that know what failed, and why."
+documentation = "https://docs.rs/because"
+readme = "README.md"
+repository = "https://github.com/udoprog/because"
+license = "MIT OR Apache-2.0"
+keywords = ["context", "derive", "error", "no_std"]
+categories = ["no-std", "rust-patterns"]
+
+[features]
+default = ["alloc"]
+alloc = []
+
+[dependencies]
+because-macros = { version = "=0.1.0", path = "because-macros" }
+
+[dev-dependencies]
+trybuild = "1.0.116"
+
+[package.metadata.docs.rs]
+all-features = true
+
+[workspace]
+members = ["because-macros"]
