@@ -62,7 +62,7 @@ mod error {
         Reading { path: &'static str },
         #[message("Missing port")]
         MissingPort,
-        #[message("Parsing port {_0:?}")]
+        #[message("Parsing port {0:?}")]
         ParsingPort(String),
     }
 

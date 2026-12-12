@@ -29,11 +29,11 @@ mod error {
     pub enum Message {
         #[message("Unit")]
         Unit,
-        #[message("Tuple {_0:?} {_1}")]
+        #[message("Tuple {0:?} {1}")]
         Tuple(&'static str, u32),
         #[message("Named {value:>4}")]
         Named { value: u32, _unused: u32 },
-        #[message("Arguments {} {len}", _0[0], len = _0.len())]
+        #[message("Arguments {} {len}", .0[0], len = .0.len())]
         Arguments(Vec<u32>),
         #[message("{{escaped}}")]
         Escaped,
@@ -88,6 +88,238 @@ fn messages() {
     check(named, "Named    7");
     check(Message::Arguments(vec![5, 6]), "Arguments 5 2");
     check(Message::Escaped, "{escaped}");
+}
+
+#[test]
+fn unnamed_fields() {
+    #[derive(because::Message)]
+    enum Message {
+        #[message("{} then {}")]
+        Next(u32, u32),
+        #[message("{1} then {0} then {1:?}")]
+        Number(u32, &'static str),
+        #[message("{} {1} {} {}")]
+        Mixed(u32, u32, u32),
+        // Those that are skipped don't have to implement anything.
+        #[message("{{{3}}} {1:02} é{3:?}")]
+        Skipped(Opaque, u32, Opaque, char),
+        #[message("{} {2}")]
+        SkippedAfterNext(u32, Opaque, u32),
+        #[message("{} {1} {sum}", sum = .0 + .1)]
+        NamedArgument(u32, u32),
+        #[message("{} {}", .1, .0 + 1)]
+        Arguments(u32, u32),
+        #[message("Nothing")]
+        Unused(Opaque),
+    }
+
+    #[derive(because::Message)]
+    #[message("{} and {1}")]
+    struct Struct(u32, char);
+
+    assert_eq!(Message::Next(1, 2).to_string(), "1 then 2");
+    assert_eq!(Message::Number(1, "a").to_string(), "a then 1 then \"a\"");
+    assert_eq!(Message::Mixed(1, 2, 3).to_string(), "1 2 2 3");
+
+    let message = Message::Skipped(Opaque("a"), 1, Opaque("b"), 'c');
+    assert_eq!(message.to_string(), "{c} 01 é'c'");
+
+    let message = Message::SkippedAfterNext(1, Opaque("a"), 2);
+    assert_eq!(message.to_string(), "1 2");
+
+    assert_eq!(Message::NamedArgument(1, 2).to_string(), "1 2 3");
+    assert_eq!(Message::Arguments(1, 2).to_string(), "2 2");
+    assert_eq!(Message::Unused(Opaque("a")).to_string(), "Nothing");
+    assert_eq!(Struct(1, 'a').to_string(), "1 and a");
+}
+
+#[test]
+fn named_fields() {
+    const MAX: u32 = 5;
+
+    #[derive(because::Message)]
+    enum Message {
+        #[message("{b} {a} {b:?}")]
+        Fields { a: u32, b: char },
+        #[message("{0} {a} {} {1}", .a + 1, MAX)]
+        Positional { a: u32 },
+        #[message("{a} of {max}", max = MAX)]
+        Named { a: u32 },
+        // The argument is the one that counts.
+        #[message("{path}", path = .path.display())]
+        Replaced { path: std::path::PathBuf },
+        #[message("{0} {0} {}", MAX)]
+        Unit,
+        #[message("{0}", MAX)]
+        Empty(),
+    }
+
+    #[derive(because::Message)]
+    #[message("{a:?} {len}", len = .a.len())]
+    struct Struct {
+        a: &'static str,
+    }
+
+    assert_eq!(Message::Fields { a: 1, b: 'b' }.to_string(), "b 1 'b'");
+    assert_eq!(Message::Positional { a: 1 }.to_string(), "2 1 2 5");
+    assert_eq!(Message::Named { a: 1 }.to_string(), "1 of 5");
+
+    let path = "a/b".into();
+    assert_eq!(Message::Replaced { path }.to_string(), "a/b");
+    assert_eq!(Message::Unit.to_string(), "5 5 5");
+    assert_eq!(Message::Empty().to_string(), "5");
+    assert_eq!(Struct { a: "a" }.to_string(), "\"a\" 1");
+}
+
+#[test]
+fn format_specs() {
+    #[derive(because::Message)]
+    enum Message {
+        #[message("{0:>4}|{0:<4}|{0:^4}|{0:04}|{0:+}|{0:#x}|{0:#?}|{0:02X?}|{0 }")]
+        Flags(u32),
+        // The fill can be any character, also the ones with another meaning.
+        #[message("{0:}>3}|{0:{<3}|{0:>>3}|{0:é^3}")]
+        Fill(u32),
+        #[message("{0:1$}|{0:>1$.2$}|{0:.2$}")]
+        Numbers(f32, usize, usize),
+        #[message("{0:2$}|{2}")]
+        SkippedNumbers(u32, Opaque, usize),
+        #[message("{:.*}|{}")]
+        NextPrecision(usize, f32, u32),
+        #[message("{value:width$.precision$}|{value:>0width$}")]
+        Names {
+            value: f32,
+            width: usize,
+            precision: usize,
+        },
+        #[message("{:1$}|{:>width$}", .value, 4, width = .width)]
+        Arguments { value: f32, width: usize },
+        #[message("{0:e}|{0:E}|{1:b}|{1:o}|{1:x}|{1:X}")]
+        Types(f32, u32),
+    }
+
+    let message = Message::Flags(10);
+    let expected = "  10|10  | 10 |0010|+10|0xa|10|0A|10";
+    assert_eq!(message.to_string(), expected);
+
+    assert_eq!(Message::Fill(1).to_string(), "}}1|1{{|>>1|é1é");
+
+    let message = Message::Numbers(1.25, 5, 1);
+    assert_eq!(message.to_string(), " 1.25|  1.2|1.2");
+
+    let message = Message::SkippedNumbers(1, Opaque("a"), 3);
+    assert_eq!(message.to_string(), "  1|3");
+
+    let message = Message::NextPrecision(1, 1.25, 2);
+    assert_eq!(message.to_string(), "1.2|2");
+
+    let message = Message::Names {
+        value: 1.25,
+        width: 5,
+        precision: 1,
+    };
+    assert_eq!(message.to_string(), "  1.2|01.25");
+
+    let message = Message::Arguments {
+        value: 1.5,
+        width: 3,
+    };
+    assert_eq!(message.to_string(), " 1.5|  4");
+
+    let message = Message::Types(1.5, 10);
+    assert_eq!(message.to_string(), "1.5e0|1.5E0|1010|12|a|A");
+}
+
+/// A field can be used wherever an expression starts.
+#[test]
+fn fields_in_arguments() {
+    fn first(values: &[u32]) -> u32 {
+        values[0]
+    }
+
+    struct Pair(u32, (u32, u32));
+
+    struct Wrapper<'a> {
+        inner: &'a [u32],
+    }
+
+    #[derive(because::Message)]
+    enum Message {
+        #[message("{} {} {}", first(.0), first(&.0[1..]), .0.first().unwrap())]
+        Calls(Vec<u32>),
+        #[message("{} {} {} {}", .0.0, .0.1.0, (.0.1).1, .0 .1 .1)]
+        Nested(Pair),
+        #[message("{:?} {:?} {:?}", *.0..*.1, ..=*.1, (*.0..).start)]
+        Ranges(u32, u32),
+        #[message("{} {} {} {}", .0 + .1, *.0 > *.1, -.0 < -.1, !.0 & .1)]
+        Operators(i32, i32),
+        #[message(
+            "{} {} {}",
+            if .0.is_empty() { .1 } else { &.0[0] },
+            match .1 { 0 => .0.len(), _ => { return Err(fmt::Error) } },
+            .0.iter().map(|n| n + .1).sum::<u32>(),
+        )]
+        Blocks(Vec<u32>, u32),
+        #[message("{}", Wrapper { inner: .values }.inner.len())]
+        Struct { values: Vec<u32> },
+        #[message("{} {}", format!("{:?}", .name), [.name.as_str(), .other].concat())]
+        Macro { name: String, other: String },
+        #[message("{} {}", Vec::<u32>::new().len(), Option::<fn() -> u32>::None.is_none())]
+        Generics,
+        #[message("{}", 'outer: { if *.0 > 0 { break 'outer .0 } &0 })]
+        Label(u32),
+        #[message("{} {}", .0.iter().map(|value| value.len()).max().unwrap(), self.describe())]
+        Method(Vec<&'static str>),
+    }
+
+    impl Message {
+        fn describe(&self) -> &'static str {
+            "described"
+        }
+    }
+
+    assert_eq!(Message::Calls(vec![1, 2]).to_string(), "1 2 1");
+    let message = Message::Nested(Pair(1, (2, 3)));
+    assert_eq!(message.to_string(), "1 2 3 3");
+    assert_eq!(Message::Ranges(1, 2).to_string(), "1..2 ..=2 1");
+    assert_eq!(Message::Operators(1, 2).to_string(), "3 false false 2");
+    assert_eq!(Message::Blocks(vec![1, 2], 0).to_string(), "1 2 3");
+
+    let values = vec![1, 2];
+    assert_eq!(Message::Struct { values }.to_string(), "2");
+
+    let message = Message::Macro {
+        name: "a".into(),
+        other: "b".into(),
+    };
+    assert_eq!(message.to_string(), "\"a\" ab");
+
+    assert_eq!(Message::Generics.to_string(), "0 true");
+    assert_eq!(Message::Label(1).to_string(), "1");
+    let message = Message::Method(vec!["a", "bc"]);
+    assert_eq!(message.to_string(), "2 described");
+}
+
+/// Both the string and what's in the arguments can be put together by a macro.
+#[test]
+fn fields_from_macro() {
+    macro_rules! message {
+        ($name:ident, $string:literal, $field:ident, $index:tt, $literal:literal, $expr:expr) => {
+            #[derive(because::Message)]
+            enum $name {
+                #[message($string, value = .$field, other = .other + $expr)]
+                Named { $field: u32, other: u32 },
+                #[message("{} {}", .$index, .$literal)]
+                Unnamed(u32, u32),
+            }
+        };
+    }
+
+    message!(Message, "{value} {field} {other}", field, 1, 0, 1 + 1);
+
+    let message = Message::Named { field: 1, other: 2 };
+    assert_eq!(message.to_string(), "1 1 4");
+    assert_eq!(Message::Unnamed(1, 2).to_string(), "2 1");
 }
 
 #[test]
@@ -184,7 +416,7 @@ fn custom_fields() {
     }
 
     #[derive(because::Message)]
-    #[message("Failed {0}", self.0)]
+    #[message("Failed {0}")]
     struct What(u32);
 
     #[derive(Debug, because::Source)]
@@ -295,10 +527,15 @@ fn name_clashes() {
         f: u32,
     }
 
+    #[allow(non_upper_case_globals)]
+    const __field: u32 = 5;
+
     #[derive(because::Message)]
     enum __E_ {
-        #[message("{__f} {f} {}", __f + f)]
+        #[message("{__f} {f} {}", .__f + .f)]
         Named { __f: u32, f: u32 },
+        #[message("{__field1} {__field0} {x} {f}", x = .__field1 - .__field0, f = __field)]
+        Bindings { __field1: u32, __field0: u32 },
         #[message("{message} {source} {error}")]
         Others {
             message: u32,
@@ -319,6 +556,12 @@ fn name_clashes() {
     assert!(error.source().unwrap().is::<fmt::Error>());
     assert_eq!((error.error, error.f), (0, 0));
 
+    let message = __E_::Bindings {
+        __field1: 3,
+        __field0: 1,
+    };
+    assert_eq!(message.to_string(), "3 1 2 5");
+
     let error = __E::from(__E_::Others {
         message: 1,
         source: 2,
@@ -333,9 +576,9 @@ fn from_macro() {
         ($name:ident, $field:ident, $($format:tt)*) => {
             #[derive(because::Message)]
             enum $name {
-                #[message("Inner {__f} {_f}", _f = __f + 1)]
+                #[message("Inner {__f} {_f}", _f = .__f + 1)]
                 Inner { __f: u32 },
-                #[message("Tuple {_0} {}", _0 + 1)]
+                #[message("Tuple {0} {next}", next = .0 + 1)]
                 Tuple(u32),
                 #[message($($format)*)]
                 Outer { $field: u32 },
@@ -343,7 +586,7 @@ fn from_macro() {
         };
     }
 
-    message!(Message, f, "Outer {f} {}", f + 1);
+    message!(Message, f, "Outer {f} {}", .f + 1);
 
     assert_eq!(Message::Inner { __f: 1 }.to_string(), "Inner 1 2");
     assert_eq!(Message::Tuple(1).to_string(), "Tuple 1 2");
@@ -392,7 +635,7 @@ fn types_from_macro() {
         count: u32,
         Int(ParseIntError),
         line,
-        "Outer {line} {}", line + 1
+        "Outer {line} {}", .line + 1
     );
 
     let error = fail(fmt::Error)
@@ -690,7 +933,7 @@ fn raw_identifiers() {
     enum r#Message {
         #[message("{type}")]
         r#Named { r#type: u32 },
-        #[message("{type:>3} {}", r#type + 1)]
+        #[message("{type:>3} {} {move}", .r#type + .type, r#move = .r#type)]
         r#Arguments { r#type: u32 },
     }
 
@@ -710,7 +953,7 @@ fn raw_identifiers() {
     );
 
     let message = Message::Arguments { r#type: 1 };
-    assert_eq!(message.to_string(), "  1 2");
+    assert_eq!(message.to_string(), "  1 2 1");
 }
 
 #[test]
@@ -752,7 +995,7 @@ fn disabled_variants() {
         #[message("Failed")]
         Failed,
         #[cfg(any())]
-        #[message("Disabled {_0}")]
+        #[message("Disabled {0}")]
         Disabled(DoesNotExist),
     }
 

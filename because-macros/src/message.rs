@@ -1,9 +1,9 @@
 use proc_macro2::{Ident, Span, TokenStream};
-use quote::quote;
-use syn::parse::{Parse, ParseStream};
-use syn::{Attribute, Data, DeriveInput, Field, Fields, LitStr, Token};
+use quote::{quote, quote_spanned};
+use syn::{Attribute, Data, DeriveInput, Fields};
 
-use super::{ContextError, Ctxt};
+use super::format::{Arg, Format, Unresolved, Value};
+use super::{ContextError, Ctxt, field};
 
 struct Model<'a> {
     ident: &'a Ident,
@@ -15,28 +15,6 @@ struct Arm<'a> {
     variant: Option<&'a Ident>,
     fields: &'a Fields,
     format: Format,
-}
-
-/// The contents of a `#[message("...", args...)]` attribute.
-struct Format {
-    string: LitStr,
-    /// Passed on as they are, including the comma in front.
-    args: TokenStream,
-}
-
-impl Parse for Format {
-    fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
-        let string = input.parse()?;
-
-        if !input.is_empty() && !input.peek(Token![,]) {
-            return Err(input.error("expected `,` after the format string"));
-        }
-
-        Ok(Self {
-            string,
-            args: input.parse()?,
-        })
-    }
 }
 
 pub(super) fn expand(
@@ -79,21 +57,24 @@ fn expand_arm(f: &Ident, arm: &Arm<'_>) -> TokenStream {
         None => quote!(Self),
     };
 
-    let pattern = match arm.fields {
-        Fields::Named(fields) => {
-            let names = fields.named.iter().map(|field| &field.ident);
-            quote!({ #(#names),* })
-        }
-        Fields::Unnamed(fields) => {
-            // Spanned like the string, so that it can capture them.
-            let names =
-                (0..fields.unnamed.len()).map(|n| Ident::new(&format!("_{n}"), string.span()));
-            quote!((#(#names),*))
-        }
-        Fields::Unit => quote!(),
-    };
+    let members = arm.fields.members();
+    let bindings = (0..arm.fields.len()).map(|index| field::binding(index, Span::mixed_site()));
 
-    quote!(#path #pattern => ::core::write!(#f, #string #args),)
+    let args = args.iter().map(|Arg { name, value }| {
+        let name = name.iter();
+
+        let value = match value {
+            Value::Field(index) => {
+                let binding = field::binding(*index, string.span());
+                quote_spanned!(string.span()=> *#binding)
+            }
+            Value::Expr(expr) => quote!(#expr),
+        };
+
+        quote!(#(#name =)* #value)
+    });
+
+    quote!(#path { #(#members: #bindings),* } => ::core::write!(#f, #string #(, #args)*),)
 }
 
 fn parse<'a>(cx: &Ctxt, input: &'a DeriveInput) -> Result<Model<'a>, ContextError> {
@@ -134,11 +115,11 @@ fn parse<'a>(cx: &Ctxt, input: &'a DeriveInput) -> Result<Model<'a>, ContextErro
 }
 
 /// The format of the variant or struct called `name`.
-fn parse_format<'a>(
+fn parse_format(
     cx: &Ctxt,
     name: &Ident,
     attrs: &[Attribute],
-    fields: impl IntoIterator<Item = &'a Field>,
+    fields: &Fields,
 ) -> Result<Format, ContextError> {
     let format = parse_attributes(cx, attrs);
     let mut misplaced = None;
@@ -153,7 +134,7 @@ fn parse_format<'a>(
     }
 
     match (format, misplaced) {
-        (Some(format), _) => format,
+        (Some(format), _) => format?.resolve(cx, fields),
         // It isn't missing, but in the wrong place.
         (None, Some(error)) => Err(error),
         (None, None) => Err(cx.error(name, "missing #[message(\"...\")] attribute")),
@@ -161,12 +142,12 @@ fn parse_format<'a>(
 }
 
 /// Parse the `#[message("...")]` attribute, if there is one.
-fn parse_attributes(cx: &Ctxt, attrs: &[Attribute]) -> Option<Result<Format, ContextError>> {
+fn parse_attributes(cx: &Ctxt, attrs: &[Attribute]) -> Option<Result<Unresolved, ContextError>> {
     let mut attrs = super::attributes(attrs, "message");
     let attr = attrs.next()?;
 
     let format = match super::arguments(attr) {
-        Some(list) => list.parse_args().map_err(|error| cx.report(error)),
+        Some(list) => Unresolved::parse(list).map_err(|error| cx.report(error)),
         None => Err(cx.error(attr, "expected a format string, as in #[message(\"...\")]")),
     };
 

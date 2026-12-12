@@ -20,7 +20,10 @@ use self::ctxt::{ContextError, Ctxt};
 
 mod ctxt;
 mod error;
+mod field;
+mod format;
 mod message;
+mod placeholder;
 mod source;
 
 /// The module of because that the derives expand to. It's named after the patch
@@ -205,10 +208,25 @@ pub fn derive_error(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// Derive `Display` for a message. See the [crate documentation] for an
 /// overview.
 ///
-/// Every variant, or the struct itself, needs a `#[message("...")]` attribute.
-/// The format string can refer to named fields by name, and to unnamed ones as
-/// `_0`, `_1`, and so on. Format arguments can follow the string, where fields
-/// are available as references.
+/// Every variant, or the struct itself, needs a `#[message("...")]` attribute
+/// with a format string like the one in [`format!`]. It refers to the fields
+/// directly:
+///
+/// * `{name}` is the field with that name.
+/// * `{0}` is the first unnamed field, `{1}` the second, and so on.
+/// * `{}` is the next unnamed field, starting from the first.
+///
+/// All of [`std::fmt`] can be used, such as `{0:?}` and `{name:>width$}`. A field
+/// doesn't have to be used.
+///
+/// Anything else is passed as an argument after the string. In those, `.name`
+/// and `.0` are references to the fields, as in `.name.len()` or `max(.0, .1)`:
+///
+/// * An argument with a name, as in `len = .0.len()`, is used as `{len}`. It
+///   replaces a field with the same name.
+/// * Arguments without a name are used by `{}`, which then no longer refers to
+///   the fields. If the fields have no names, `{0}` can't be used either, since
+///   it could mean both.
 ///
 /// The enum or struct can't have generic parameters or a `where` clause.
 ///
@@ -228,12 +246,10 @@ pub fn derive_error(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// enum Message {
 ///     #[message("Missing header")]
 ///     MissingHeader,
-///     #[message("Missing key {_0:?} in section {_1}")]
+///     #[message("Missing key {0:?} in section {1}")]
 ///     MissingKey(&'static str, u32),
 ///     #[message("Missing byte at {offset:#x}")]
 ///     MissingByte { offset: usize },
-///     #[message("No match in {len} bytes: {}", _0.escape_ascii(), len = _0.len())]
-///     NoMatch(Vec<u8>),
 /// }
 ///
 /// fn byte(bytes: &[u8], offset: usize) -> Result<u8, Error> {
@@ -247,9 +263,6 @@ pub fn derive_error(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 ///
 /// let message = Message::MissingKey("name", 2);
 /// assert_eq!(message.to_string(), "Missing key \"name\" in section 2");
-///
-/// let message = Message::NoMatch(b"abc\n".to_vec());
-/// assert_eq!(message.to_string(), "No match in 4 bytes: abc\\n");
 /// ```
 ///
 /// A struct has a single one:
@@ -272,7 +285,67 @@ pub fn derive_error(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// assert_eq!(error.to_string(), "Missing user 42");
 /// ```
 ///
+/// Unnamed fields can be used in order, by number, or both. The width and the
+/// precision can be fields too:
+///
+/// ```
+/// #[derive(because::Message)]
+/// enum Message {
+///     #[message("Copying {} to {}")]
+///     Copying(&'static str, &'static str),
+///     #[message("Replacing {1} with {0}")]
+///     Replacing(&'static str, &'static str),
+///     #[message("Padding {0:0>1$}")]
+///     Padding(u32, usize),
+/// }
+///
+/// assert_eq!(Message::Copying("a", "b").to_string(), "Copying a to b");
+/// assert_eq!(Message::Replacing("a", "b").to_string(), "Replacing b with a");
+/// assert_eq!(Message::Padding(7, 3).to_string(), "Padding 007");
+/// ```
+///
+/// Arguments can be any expression, and use the fields and whatever is in scope:
+///
+/// ```
+/// use std::path::PathBuf;
+///
+/// const MAX: usize = 4;
+///
+/// #[derive(because::Message)]
+/// enum Message {
+///     #[message("Sending {} bytes", .0.len())]
+///     Sending(Vec<u8>),
+///     #[message("Sending {len} bytes to {0}", len = .1.len())]
+///     SendingTo(&'static str, Vec<u8>),
+///     #[message("Reading {path}", path = .path.display())]
+///     Reading { path: PathBuf },
+///     #[message("Expected at most {max} bytes, but got {}", .actual, max = MAX)]
+///     TooLong { actual: usize },
+/// }
+///
+/// assert_eq!(Message::Sending(vec![1, 2]).to_string(), "Sending 2 bytes");
+///
+/// let message = Message::SendingTo("server", vec![1, 2]);
+/// assert_eq!(message.to_string(), "Sending 2 bytes to server");
+///
+/// let message = Message::Reading { path: PathBuf::from("a.txt") };
+/// assert_eq!(message.to_string(), "Reading a.txt");
+///
+/// let message = Message::TooLong { actual: 5 };
+/// assert_eq!(message.to_string(), "Expected at most 4 bytes, but got 5");
+/// ```
+///
+/// A placeholder that doesn't refer to anything is an error:
+///
+/// ```compile_fail
+/// #[derive(because::Message)]
+/// #[message("Copying {} to {}")]
+/// struct Copying(&'static str);
+/// ```
+///
 /// [crate documentation]: https://docs.rs/because
+/// [`format!`]: https://doc.rust-lang.org/std/macro.format.html
+/// [`std::fmt`]: https://doc.rust-lang.org/std/fmt/index.html
 #[proc_macro_derive(Message, attributes(message))]
 pub fn derive_message(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
     derive(input, message::expand)

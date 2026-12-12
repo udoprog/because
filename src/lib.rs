@@ -59,7 +59,7 @@
 //!         Reading { path: &'static str },
 //!         #[message("Missing port")]
 //!         MissingPort,
-//!         #[message("Parsing port {_0:?}")]
+//!         #[message("Parsing port {0:?}")]
 //!         ParsingPort(String),
 //!     }
 //!
@@ -320,9 +320,9 @@ where
     ///
     /// #[derive(because::Message)]
     /// enum Message {
-    ///     #[message("Missing {_0}")]
+    ///     #[message("Missing {0}")]
     ///     Missing(String),
-    ///     #[message("Parsing {_0}")]
+    ///     #[message("Parsing {0}")]
     ///     Parsing(String),
     /// }
     ///

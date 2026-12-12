@@ -44,7 +44,7 @@ where
 }
 
 #[derive(because::Message)]
-#[message("{_0}")]
+#[message("{0}")]
 struct Both<T>(T)
 where
     T: std::fmt::Display;

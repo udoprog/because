@@ -14,9 +14,9 @@ struct Error {
 enum Message {
     #[message("Unit")]
     Unit,
-    #[message("Tuple {_0}")]
+    #[message("Tuple {0}")]
     Tuple(u32),
-    #[message("Named {value} {}", value.wrapping_add(1))]
+    #[message("Named {value} {}", .value.wrapping_add(1))]
     Named { value: u32 },
 }
 

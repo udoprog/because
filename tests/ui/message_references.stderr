@@ -1,0 +1,131 @@
+error: there is no field or argument `file` for `{file}`
+ --> tests/ui/message_references.rs:3:15
+  |
+3 |     #[message("Reading {file}")]
+  |               ^^^^^^^^^^^^^^^^
+
+error: there is no field or argument `file` for `{file}`
+ --> tests/ui/message_references.rs:5:15
+  |
+5 |     #[message("Reading {file} of {} and {path}, then {0:?}")]
+  |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: there is no argument `0` for `{}`, and the fields have names
+ --> tests/ui/message_references.rs:5:15
+  |
+5 |     #[message("Reading {file} of {} and {path}, then {0:?}")]
+  |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: there is no argument `0` for `{0:?}`, and the fields have names
+ --> tests/ui/message_references.rs:5:15
+  |
+5 |     #[message("Reading {file} of {} and {path}, then {0:?}")]
+  |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: there is no field or argument `width` for `{path:>width$.precision$}`
+ --> tests/ui/message_references.rs:7:15
+  |
+7 |     #[message("Reading {path:>width$.precision$}")]
+  |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: there is no field or argument `precision` for `{path:>width$.precision$}`
+ --> tests/ui/message_references.rs:7:15
+  |
+7 |     #[message("Reading {path:>width$.precision$}")]
+  |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `{r#type}` has to be written as `{type}`
+ --> tests/ui/message_references.rs:9:15
+  |
+9 |     #[message("Reading {r#type}")]
+  |               ^^^^^^^^^^^^^^^^^^
+
+error: `path.len()` in `{path.len()}` is not a name, and has to be passed as an argument, as in `name = value`
+  --> tests/ui/message_references.rs:11:15
+   |
+11 |     #[message("Reading {path.len()} and {it's}")]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `it's` in `{it's}` is not a name, and has to be passed as an argument, as in `name = value`
+  --> tests/ui/message_references.rs:11:15
+   |
+11 |     #[message("Reading {path.len()} and {it's}")]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: there is no field `1` for `{1}`
+  --> tests/ui/message_references.rs:13:15
+   |
+13 |     #[message("Writing {1}")]
+   |               ^^^^^^^^^^^^^
+
+error: there is no field `1` for `{}`
+  --> tests/ui/message_references.rs:15:15
+   |
+15 |     #[message("Writing {} to {} and {}")]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: there is no field `2` for `{}`
+  --> tests/ui/message_references.rs:15:15
+   |
+15 |     #[message("Writing {} to {} and {}")]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: there is no field `1` for `{0:1$}`
+  --> tests/ui/message_references.rs:17:15
+   |
+17 |     #[message("Writing {0:1$}")]
+   |               ^^^^^^^^^^^^^^^^
+
+error: `{_0:?}` has to be written as `{0:?}`
+  --> tests/ui/message_references.rs:19:15
+   |
+19 |     #[message("Writing {_0:?} to {_1}")]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: there is no field or argument `_1` for `{_1}`
+  --> tests/ui/message_references.rs:19:15
+   |
+19 |     #[message("Writing {_0:?} to {_1}")]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: the field in `{_0}` has to be passed as an argument, as in `name = .0`
+  --> tests/ui/message_references.rs:21:15
+   |
+21 |     #[message("Writing {_0} and {}", .0.len())]
+   |               ^^^^^^^^^^^^^^^^^^^^^
+
+error: `{0}` could mean the field or the argument `0`, so the argument has to be given a name
+  --> tests/ui/message_references.rs:23:15
+   |
+23 |     #[message("Writing {0} and {}", .0.len())]
+   |               ^^^^^^^^^^^^^^^^^^^^
+
+error: there is no argument `1` for `{}`
+  --> tests/ui/message_references.rs:25:15
+   |
+25 |     #[message("Writing {} and {}", .0.len())]
+   |               ^^^^^^^^^^^^^^^^^^^
+
+error: there is no argument `0` for `{}`
+  --> tests/ui/message_references.rs:27:15
+   |
+27 |     #[message("Closing {} and {0} and {name}")]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: there is no argument `0` for `{0}`
+  --> tests/ui/message_references.rs:27:15
+   |
+27 |     #[message("Closing {} and {0} and {name}")]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: there is no field or argument `name` for `{name}`
+  --> tests/ui/message_references.rs:27:15
+   |
+27 |     #[message("Closing {} and {0} and {name}")]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: there is no argument `0` for `{}`
+  --> tests/ui/message_references.rs:29:15
+   |
+29 |     #[message("Closing {}", name = 1)]
+   |               ^^^^^^^^^^^^

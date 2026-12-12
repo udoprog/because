@@ -1,0 +1,89 @@
+error: `{0` is missing a `}`, or its `{` has to be written as `{{`
+ --> tests/ui/message_string.rs:3:15
+  |
+3 |     #[message("Reading {0")]
+  |               ^^^^^^^^^^^^
+
+error: `{0 and ` is missing a `}`, or its `{` has to be written as `{{`
+ --> tests/ui/message_string.rs:5:15
+  |
+5 |     #[message("Reading {0 and {0} and {")]
+  |               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `{` is missing a `}`, or its `{` has to be written as `{{`
+ --> tests/ui/message_string.rs:5:15
+  |
+5 |     #[message("Reading {0 and {0} and {")]
+  |               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: a `}` without a `{` has to be written as `}}`
+ --> tests/ui/message_string.rs:7:15
+  |
+7 |     #[message("Reading 0} and {0}")]
+  |               ^^^^^^^^^^^^^^^^^^^^
+
+error: expected a name or a number and then the format, as in `{name:?}`, not `{ 0 }`
+ --> tests/ui/message_string.rs:9:15
+  |
+9 |     #[message("Reading { 0 } and {0 1} and {0-1}")]
+  |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: expected a name or a number and then the format, as in `{name:?}`, not `{0 1}`
+ --> tests/ui/message_string.rs:9:15
+  |
+9 |     #[message("Reading { 0 } and {0 1} and {0-1}")]
+  |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: expected a name or a number and then the format, as in `{name:?}`, not `{0-1}`
+ --> tests/ui/message_string.rs:9:15
+  |
+9 |     #[message("Reading { 0 } and {0 1} and {0-1}")]
+  |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: expected a name or a number and then the format, as in `{name:?}`, not `{0:5 $}`
+  --> tests/ui/message_string.rs:11:15
+   |
+11 |     #[message("Reading {0:y} and {0:>4d} and {0:5 $}")]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: unknown format `y` in `{0:y}`
+  --> tests/ui/message_string.rs:11:15
+   |
+11 |     #[message("Reading {0:y} and {0:>4d} and {0:5 $}")]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: unknown format `d` in `{0:>4d}`
+  --> tests/ui/message_string.rs:11:15
+   |
+11 |     #[message("Reading {0:y} and {0:>4d} and {0:5 $}")]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: the width or precision is too large in `{0:100000}`
+  --> tests/ui/message_string.rs:13:15
+   |
+13 |     #[message("Reading {0:100000} and {0:.100000}")]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: the width or precision is too large in `{0:.100000}`
+  --> tests/ui/message_string.rs:13:15
+   |
+13 |     #[message("Reading {0:100000} and {0:.100000}")]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: unknown format `ü` in `{0:ü}`
+  --> tests/ui/message_string.rs:15:15
+   |
+15 |     #[message("Größe {0:ü} und {é}")]
+   |               ^^^^^^^^^^^^^^^^^^^^^
+
+error: there is no field or argument `é` for `{é}`
+  --> tests/ui/message_string.rs:15:15
+   |
+15 |     #[message("Größe {0:ü} und {é}")]
+   |               ^^^^^^^^^^^^^^^^^^^^^
+
+error: the format string can't have a suffix
+  --> tests/ui/message_string.rs:17:15
+   |
+17 |     #[message("Reading"suffix)]
+   |               ^^^^^^^^^^^^^^^

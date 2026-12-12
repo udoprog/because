@@ -1,0 +1,13 @@
+error[E0423]: cannot find value `path` in this scope
+ --> tests/ui/message_bare_field.rs:4:40
+  |
+4 |     #[message("Reading {}", usize::max(path.len(), 1))]
+  |                                        ^^^^ not found in this scope
+  |
+  = note: a built-in attribute named `path` exists in another namespace
+
+error[E0425]: cannot find value `len` in this scope
+ --> tests/ui/message_bare_field.rs:6:40
+  |
+6 |     #[message("Writing {}", "a".repeat(len))]
+  |                                        ^^^ not found in this scope

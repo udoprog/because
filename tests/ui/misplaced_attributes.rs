@@ -33,7 +33,7 @@ enum OnVariantField {
 }
 
 #[derive(because::Message)]
-#[message("Reading {_0}")]
+#[message("Reading {0}")]
 struct OnStructField(#[message] String);
 
 #[derive(Debug, because::Source)]

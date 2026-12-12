@@ -27,7 +27,7 @@ struct NoMessage {
 enum NotStruct {}
 
 #[derive(because::Message)]
-#[message("{_0}")]
+#[message("{0}")]
 struct Generic<T>(T);
 
 fn main() {}
