@@ -120,6 +120,31 @@ fn option() {
 }
 
 #[test]
+fn with_context_success() {
+    let mut calls = 0;
+    let mut message = || {
+        calls += 1;
+        Message::Unit
+    };
+
+    Ok::<_, Opaque>(()).with_context(&mut message).unwrap();
+    assert_eq!(Some(1).with_context(&mut message).unwrap(), 1);
+    assert_eq!(calls, 0);
+}
+
+#[test]
+fn with_context_failure() {
+    let error = "x"
+        .parse::<u32>()
+        .with_context(|| Message::Unit)
+        .unwrap_err();
+    assert_eq!(chain(&error), ["Unit", "invalid digit found in string"]);
+
+    let error = None::<u32>.with_context(|| Message::Unit).unwrap_err();
+    assert_eq!(chain(&error), ["Unit"]);
+}
+
+#[test]
 fn debug() {
     let error = Error::from(Message::Quote);
     let message = Message::Quote.to_string();

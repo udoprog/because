@@ -237,6 +237,35 @@ where
     ///
     /// See the [trait level documentation][Context] for more.
     fn context(self, message: M) -> Result<T, M::Error>;
+
+    /// Like [`context`][Context::context], but the message is only built if
+    /// something failed.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use because::Context;
+    ///
+    /// #[derive(because::Error)]
+    /// struct Error {
+    ///     message: Message,
+    /// }
+    ///
+    /// #[derive(because::Message)]
+    /// enum Message {
+    ///     #[message("Missing {_0}")]
+    ///     Missing(String),
+    /// }
+    ///
+    /// fn port(port: Option<u16>, name: &str) -> Result<u16, Error> {
+    ///     port.with_context(|| Message::Missing(name.to_owned()))
+    /// }
+    ///
+    /// assert_eq!(port(None, "port").unwrap_err().to_string(), "Missing port");
+    /// ```
+    fn with_context<F>(self, message: F) -> Result<T, M::Error>
+    where
+        F: FnOnce() -> M;
 }
 
 impl<T, E, M> Context<T, M> for Result<T, E>
@@ -250,6 +279,17 @@ where
             Err(error) => Err(message.because(error)),
         }
     }
+
+    #[inline]
+    fn with_context<F>(self, message: F) -> Result<T, M::Error>
+    where
+        F: FnOnce() -> M,
+    {
+        match self {
+            Ok(value) => Ok(value),
+            Err(error) => Err(message().because(error)),
+        }
+    }
 }
 
 impl<T, M> Context<T, M> for Option<T>
@@ -261,6 +301,17 @@ where
         match self {
             Some(value) => Ok(value),
             None => Err(message.into_error()),
+        }
+    }
+
+    #[inline]
+    fn with_context<F>(self, message: F) -> Result<T, M::Error>
+    where
+        F: FnOnce() -> M,
+    {
+        match self {
+            Some(value) => Ok(value),
+            None => Err(message().into_error()),
         }
     }
 }
