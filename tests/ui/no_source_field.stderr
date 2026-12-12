@@ -4,7 +4,7 @@ error[E0277]: `ParseIntError` can't be the source of `Message`
 13 |     let _ = "x".parse::<u32>().context(Message);
    |                                ^^^^^^^ can't have a source
    |
-help: the trait `because::__private1::Because<ParseIntError, Error>` is not implemented for `Message`
+help: the trait `because::__private2::Because<ParseIntError, Error>` is not implemented for `Message`
   --> tests/ui/no_source_field.rs:10:1
    |
 10 | struct Message;
@@ -18,5 +18,5 @@ help: the trait `because::Context<T, M>` is conditionally implemented for `Resul
    | |     M: Because<E, R> + Message<Error = R>,
    | |________-------------_____________________^
    |          |
-   |          unsatisfied requirement introduced here: `Message: because::__private1::Because<ParseIntError, Error>`
+   |          unsatisfied requirement introduced here: `Message: because::__private2::Because<ParseIntError, Error>`
    = note: required for `Result<u32, ParseIntError>` to implement `because::Context<u32, Message>`
