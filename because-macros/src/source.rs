@@ -1,6 +1,6 @@
 use proc_macro2::TokenStream;
 use quote::quote;
-use syn::{Data, DeriveInput, Error, Fields, Result, Type, Variant};
+use syn::{Data, DeriveInput, Error, Field, Fields, Result, Type, Variant};
 
 /// How a source is turned into something which implements `Error`.
 #[derive(Clone, Copy)]
@@ -94,14 +94,16 @@ pub(super) fn expand(input: DeriveInput) -> Result<TokenStream> {
 }
 
 fn parse(variant: &Variant) -> Result<(&Type, Kind, bool)> {
-    let ty = match &variant.fields {
-        Fields::Unnamed(fields) if fields.unnamed.len() == 1 => &fields.unnamed[0].ty,
-        _ => {
-            return Err(Error::new_spanned(
-                &variant.ident,
-                "a source variant must have exactly one unnamed field",
-            ));
-        }
+    let field = match &variant.fields {
+        Fields::Unnamed(fields) if fields.unnamed.len() == 1 => fields.unnamed.first(),
+        _ => None,
+    };
+
+    let Some(Field { ty, .. }) = field else {
+        return Err(Error::new_spanned(
+            &variant.ident,
+            "a source variant must have exactly one unnamed field",
+        ));
     };
 
     let mut kind = None;

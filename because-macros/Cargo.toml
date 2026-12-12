@@ -16,6 +16,9 @@ license = "MIT OR Apache-2.0"
 keywords = ["context", "derive", "error", "no_std"]
 categories = ["no-std", "rust-patterns"]
 
+[lints]
+workspace = true
+
 [lib]
 proc-macro = true
 

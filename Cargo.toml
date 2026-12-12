@@ -12,6 +12,9 @@ license = "MIT OR Apache-2.0"
 keywords = ["context", "derive", "error", "no_std"]
 categories = ["no-std", "rust-patterns"]
 
+[lints]
+workspace = true
+
 [features]
 default = ["alloc"]
 alloc = []
@@ -27,3 +30,11 @@ all-features = true
 
 [workspace]
 members = ["because-macros"]
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+string_slice = "deny"
+arithmetic_side_effects = "deny"
