@@ -4,7 +4,7 @@ use proc_macro2::{Ident, Punct, Span, TokenStream, TokenTree};
 use quote::{ToTokens, quote, quote_spanned};
 use syn::{Attribute, Data, DeriveInput, Fields, Type};
 
-use super::{ContextError, Ctxt};
+use super::{ContextError, Ctxt, private};
 
 struct Model<'a> {
     ident: &'a Ident,
@@ -61,9 +61,9 @@ pub(super) fn expand(
     } else {
         let arms = variants.iter().map(|Variant { name, ty, options }| {
             let as_error = match options.kind {
-                Kind::Error => quote!(<#ty as ::because::__private::AsError>::as_error),
-                Kind::Debug => quote!(::because::__private::debug::<#ty>),
-                Kind::Display => quote!(::because::__private::display::<#ty>),
+                Kind::Error => quote!(<#ty as ::because::#private::AsError>::as_error),
+                Kind::Debug => quote!(::because::#private::debug::<#ty>),
+                Kind::Display => quote!(::because::#private::display::<#ty>),
             };
 
             quote!(Self::#name(#error) => #as_error(#error),)
@@ -76,7 +76,7 @@ pub(super) fn expand(
         #(#froms)*
 
         #[automatically_derived]
-        impl ::because::__private::Source for #ident {
+        impl ::because::#private::Source for #ident {
             #[inline]
             #[allow(deprecated)]
             fn as_error(&self) -> &(dyn ::core::error::Error + 'static) {
@@ -85,7 +85,7 @@ pub(super) fn expand(
         }
 
         #[automatically_derived]
-        impl ::because::__private::Store for #ident {
+        impl ::because::#private::Store for #ident {
             type Source = Self;
 
             #[inline]

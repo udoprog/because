@@ -6,7 +6,7 @@ error[E0277]: `&str` is not the message of an error
   |                                |
   |                                required by a bound introduced by this call
   |
-  = help: the trait `because::__private::Message` is not implemented for `&str`
+  = help: the trait `because::__private0::Message` is not implemented for `&str`
   = note: a message has to be used in a struct with `#[derive(because::Error)]`
 note: required by a bound in `context`
  --> src/lib.rs
@@ -25,7 +25,7 @@ error[E0277]: `ParseIntError` can't be the source of `&str`
 4 |     let _ = "x".parse::<u32>().context("Failed");
   |                                ^^^^^^^ can't have a source
   |
-  = help: the trait `because::__private::Because<ParseIntError, _>` is not implemented for `&str`
+  = help: the trait `because::__private0::Because<ParseIntError, _>` is not implemented for `&str`
   = note: the message has to belong to an error with a `source` field
 help: the trait `because::Context<T, M>` is conditionally implemented for `Result<T, E>`
  --> src/lib.rs
@@ -35,8 +35,8 @@ help: the trait `because::Context<T, M>` is conditionally implemented for `Resul
   | |     M: Because<E, R> + IsMessage<Error = R>,
   | |________-------------___--------------------^
   |          |               |
-  |          |               unsatisfied requirement introduced here: `&str: because::__private::Message`
-  |          unsatisfied requirement introduced here: `&str: because::__private::Because<ParseIntError, _>`
+  |          |               unsatisfied requirement introduced here: `&str: because::__private0::Message`
+  |          unsatisfied requirement introduced here: `&str: because::__private0::Because<ParseIntError, _>`
   = note: required for `Result<u32, ParseIntError>` to implement `because::Context<u32, &str>`
 
 error[E0277]: `&str` is not the message of an error
@@ -45,7 +45,7 @@ error[E0277]: `&str` is not the message of an error
 5 |     let _ = "x".parse::<u32>().with_context(|| "Failed");
   |                                ^^^^^^^^^^^^ not the message of an error
   |
-  = help: the trait `because::__private::Message` is not implemented for `&str`
+  = help: the trait `because::__private0::Message` is not implemented for `&str`
   = note: a message has to be used in a struct with `#[derive(because::Error)]`
 note: required by a bound in `with_context`
  --> src/lib.rs
@@ -64,7 +64,7 @@ error[E0277]: `ParseIntError` can't be the source of `&str`
 5 |     let _ = "x".parse::<u32>().with_context(|| "Failed");
   |                                ^^^^^^^^^^^^ can't have a source
   |
-  = help: the trait `because::__private::Because<ParseIntError, _>` is not implemented for `&str`
+  = help: the trait `because::__private0::Because<ParseIntError, _>` is not implemented for `&str`
   = note: the message has to belong to an error with a `source` field
 help: the trait `because::Context<T, M>` is conditionally implemented for `Result<T, E>`
  --> src/lib.rs
@@ -74,8 +74,8 @@ help: the trait `because::Context<T, M>` is conditionally implemented for `Resul
   | |     M: Because<E, R> + IsMessage<Error = R>,
   | |________-------------___--------------------^
   |          |               |
-  |          |               unsatisfied requirement introduced here: `&str: because::__private::Message`
-  |          unsatisfied requirement introduced here: `&str: because::__private::Because<ParseIntError, _>`
+  |          |               unsatisfied requirement introduced here: `&str: because::__private0::Message`
+  |          unsatisfied requirement introduced here: `&str: because::__private0::Because<ParseIntError, _>`
   = note: required for `Result<u32, ParseIntError>` to implement `because::Context<u32, &str>`
 
 error[E0277]: `&str` is not the message of an error
@@ -86,7 +86,7 @@ error[E0277]: `&str` is not the message of an error
   |                         |
   |                         required by a bound introduced by this call
   |
-  = help: the trait `because::__private::Message` is not implemented for `&str`
+  = help: the trait `because::__private0::Message` is not implemented for `&str`
   = note: a message has to be used in a struct with `#[derive(because::Error)]`
 note: required by a bound in `context`
  --> src/lib.rs

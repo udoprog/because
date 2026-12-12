@@ -191,14 +191,15 @@
 #[cfg(feature = "alloc")]
 extern crate alloc;
 
-#[doc(hidden)]
 #[allow(missing_docs)]
-pub mod __private;
+mod private;
+
+include!(concat!(env!("OUT_DIR"), "/private.rs"));
 
 #[doc(inline)]
 pub use because_macros::{Error, Message, Source};
 
-use self::__private::{Because, Message as IsMessage};
+use self::private::{Because, Message as IsMessage};
 
 /// Attach a message to something that failed, turning it into an error.
 ///

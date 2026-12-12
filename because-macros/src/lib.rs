@@ -8,8 +8,8 @@
 
 #![deny(missing_docs)]
 
-use proc_macro2::{Span, TokenStream};
-use quote::quote;
+use proc_macro2::{Ident, Span, TokenStream};
+use quote::{ToTokens, TokenStreamExt, quote};
 use syn::ext::IdentExt;
 use syn::spanned::Spanned;
 use syn::{
@@ -22,6 +22,18 @@ mod ctxt;
 mod error;
 mod message;
 mod source;
+
+/// The module of because that the derives expand to. It's named after the patch
+/// version, so that code which uses it directly breaks with the next release.
+#[allow(non_camel_case_types)]
+struct private;
+
+impl ToTokens for private {
+    fn to_tokens(&self, tokens: &mut TokenStream) {
+        let name = concat!("__private", env!("CARGO_PKG_VERSION_PATCH"));
+        tokens.append(Ident::new(name, Span::call_site()));
+    }
+}
 
 /// Derive the error type itself. See the [crate documentation] for an overview.
 ///

@@ -4,7 +4,7 @@ error[E0277]: `String` is not an error
 15 |     Text(String),
    |          ^^^^^^ doesn't implement `Error`
    |
-   = help: the trait `because::__private::AsError` is not implemented for `String`
+   = help: the trait `because::__private0::AsError` is not implemented for `String`
    = note: use `#[source(debug)]` or `#[source(display)]` on the variant to report it using `Debug` or `Display` instead
 
 error[E0277]: `Vec<u8>` is not an error
@@ -13,7 +13,7 @@ error[E0277]: `Vec<u8>` is not an error
 16 |     Path(std::vec::Vec<u8>),
    |          ^^^^^^^^^^^^^^^^^ doesn't implement `Error`
    |
-   = help: the trait `because::__private::AsError` is not implemented for `Vec<u8>`
+   = help: the trait `because::__private0::AsError` is not implemented for `Vec<u8>`
    = note: use `#[source(debug)]` or `#[source(display)]` on the variant to report it using `Debug` or `Display` instead
 
 error[E0277]: `Opaque` doesn't implement `Debug`
@@ -22,8 +22,8 @@ error[E0277]: `Opaque` doesn't implement `Debug`
 18 |     Debug(Opaque),
    |           ^^^^^^ the trait `Debug` is not implemented for `Opaque`
    |
-note: required by a bound in `because::__private::debug`
-  --> src/__private.rs
+note: required by a bound in `because::__private0::debug`
+  --> src/private.rs
    |
    |               T: fmt::$trait + 'static,
    |                  ^^^^^^^^^^^ required by this bound in `debug`
@@ -46,8 +46,8 @@ error[E0277]: `Vec<u32>` doesn't implement `std::fmt::Display`
 20 |     Display(std::vec::Vec<u32>),
    |             ^^^^^^^^^^^^^^^^^^ the trait `std::fmt::Display` is not implemented for `Vec<u32>`
    |
-note: required by a bound in `because::__private::display`
-  --> src/__private.rs
+note: required by a bound in `because::__private0::display`
+  --> src/private.rs
    |
    |               T: fmt::$trait + 'static,
    |                  ^^^^^^^^^^^ required by this bound in `display`

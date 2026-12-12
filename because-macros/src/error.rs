@@ -6,7 +6,7 @@ use syn::ext::IdentExt;
 use syn::spanned::Spanned;
 use syn::{Data, DeriveInput, Error, Fields, Ident, Meta, Type};
 
-use super::{ContextError, Ctxt};
+use super::{ContextError, Ctxt, private};
 
 struct Model<'a> {
     ident: &'a Ident,
@@ -54,7 +54,7 @@ pub(super) fn expand(
         match role {
             Role::Message => quote!(#name: #from),
             Role::Source => {
-                quote_spanned!(span=> #name: <#ty as ::because::__private::Slot>::empty())
+                quote_spanned!(span=> #name: <#ty as ::because::#private::Slot>::empty())
             }
             Role::Other => {
                 quote_spanned!(span=> #name: <#ty as ::core::default::Default>::default())
@@ -69,7 +69,7 @@ pub(super) fn expand(
 
         match role {
             Role::Message => {
-                quote_spanned!(span=> .field(#string, &::because::__private::Quoted(&self.#name)))
+                quote_spanned!(span=> .field(#string, &::because::#private::Quoted(&self.#name)))
             }
             Role::Source | Role::Other => quote_spanned!(span=> .field(#string, &self.#name)),
         }
@@ -82,14 +82,14 @@ pub(super) fn expand(
 
         quote! {
             #[automatically_derived]
-            impl<#param> ::because::__private::Because<#param, #ident> for #message_ty
+            impl<#param> ::because::#private::Because<#param, #ident> for #message_ty
             where
-                #source_ty: ::because::__private::Fill<#param>,
+                #source_ty: ::because::#private::Fill<#param>,
             {
                 #[inline]
                 fn because(self, #cause: #param) -> #ident {
                     let mut #error = <#ident as ::core::convert::From<#message_ty>>::from(self);
-                    #error.#source = ::because::__private::Fill::fill(#cause);
+                    #error.#source = ::because::#private::Fill::fill(#cause);
                     #error
                 }
             }
@@ -100,13 +100,13 @@ pub(super) fn expand(
         quote! {
             #[inline]
             fn source(&self) -> ::core::option::Option<&(dyn ::core::error::Error + 'static)> {
-                <#source_ty as ::because::__private::Slot>::source(&self.#source)
+                <#source_ty as ::because::#private::Slot>::source(&self.#source)
             }
         }
     });
 
     let message_impl = quote_spanned! {super::located_at(message_ty)=>
-        impl ::because::__private::Message for #message_ty {
+        impl ::because::#private::Message for #message_ty {
             type Error = #ident;
 
             #[inline]
