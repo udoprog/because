@@ -25,7 +25,7 @@ pub(super) fn expand(input: DeriveInput) -> Result<TokenStream> {
     let mut froms = Vec::new();
     let mut types = HashMap::new();
     let mut duplicates = Vec::new();
-    let mut errors = None;
+    let mut errors = super::misplaced(&input.attrs, "source", "the variants, not the enum").err();
 
     for variant in &data.variants {
         let (ty, kind, from) = match parse(variant) {
@@ -131,12 +131,14 @@ fn parse(variant: &Variant) -> Result<(&Type, Kind, bool)> {
         _ => None,
     };
 
-    let Some(Field { ty, .. }) = field else {
+    let Some(Field { ty, attrs, .. }) = field else {
         return Err(Error::new_spanned(
             &variant.ident,
             "a source variant must have exactly one unnamed field",
         ));
     };
+
+    super::misplaced(attrs, "source", "the variant, not its field")?;
 
     let mut kind = None;
     let mut from = true;

@@ -10,7 +10,7 @@
 
 use proc_macro2::{Span, TokenStream};
 use syn::spanned::Spanned;
-use syn::{DeriveInput, Error, Result, Type};
+use syn::{Attribute, DeriveInput, Error, Result, Type};
 
 mod error;
 mod message;
@@ -416,6 +416,17 @@ fn expand(
 /// Names in it resolve like those in `quote!`.
 fn located_at(ty: &Type) -> Span {
     Span::call_site().located_at(ty.span())
+}
+
+/// Report an attribute called `name` where it would otherwise be ignored.
+fn misplaced(attrs: &[Attribute], name: &str, expected: &str) -> Result<()> {
+    match attrs.iter().find(|attr| attr.path().is_ident(name)) {
+        Some(attr) => Err(Error::new_spanned(
+            attr,
+            format!("#[{name}] has to be on {expected}"),
+        )),
+        None => Ok(()),
+    }
 }
 
 /// Accumulate an error, so that more than one can be reported at a time.

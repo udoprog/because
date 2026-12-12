@@ -16,6 +16,10 @@ pub(super) fn expand(input: DeriveInput) -> Result<TokenStream> {
         _ => return Err(Error::new_spanned(ident, "an error has to be a struct")),
     };
 
+    for name in ["message", "source"] {
+        super::misplaced(&input.attrs, name, "a field, not the struct")?;
+    }
+
     let fields = fields.iter().collect::<Vec<_>>();
     let message = find(&fields, "message")?;
     let source = find(&fields, "source")?;

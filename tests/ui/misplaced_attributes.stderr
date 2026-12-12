@@ -1,0 +1,53 @@
+error: #[message] has to be on a field, not the struct
+ --> tests/ui/misplaced_attributes.rs:2:1
+  |
+2 | #[message("Failed")]
+  | ^^^^^^^^^^^^^^^^^^^^
+
+error: #[source] has to be on a field, not the struct
+ --> tests/ui/misplaced_attributes.rs:8:1
+  |
+8 | #[source]
+  | ^^^^^^^^^
+
+error: #[message] has to be on the variants, not the enum
+  --> tests/ui/misplaced_attributes.rs:15:1
+   |
+15 | #[message("Failed")]
+   | ^^^^^^^^^^^^^^^^^^^^
+
+error: missing #[message("...")] attribute
+  --> tests/ui/misplaced_attributes.rs:19:5
+   |
+19 |     Missing,
+   |     ^^^^^^^
+
+error: #[message] has to be on the variants, not the enum
+  --> tests/ui/misplaced_attributes.rs:23:1
+   |
+23 | #[message("Failed")]
+   | ^^^^^^^^^^^^^^^^^^^^
+
+error: #[message] has to be on the variant or struct, not a field
+  --> tests/ui/misplaced_attributes.rs:30:9
+   |
+30 |         #[message("path")]
+   |         ^^^^^^^^^^^^^^^^^^
+
+error: #[message] has to be on the variant or struct, not a field
+  --> tests/ui/misplaced_attributes.rs:37:22
+   |
+37 | struct OnStructField(#[message] String);
+   |                      ^^^^^^^^^^
+
+error: #[source] has to be on the variants, not the enum
+  --> tests/ui/misplaced_attributes.rs:40:1
+   |
+40 | #[source(debug)]
+   | ^^^^^^^^^^^^^^^^
+
+error: #[source] has to be on the variant, not its field
+  --> tests/ui/misplaced_attributes.rs:47:10
+   |
+47 |     Code(#[source(debug)] u32),
+   |          ^^^^^^^^^^^^^^^^

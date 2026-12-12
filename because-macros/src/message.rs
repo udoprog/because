@@ -27,10 +27,10 @@ pub(super) fn expand(input: DeriveInput) -> Result<TokenStream> {
             let arm = arm(&f, ident, quote!(Self), &input.attrs, &data.fields)?;
             quote!(match self { #arm })
         }
-        Data::Enum(data) if data.variants.is_empty() => quote!(match *self {}),
         Data::Enum(data) => {
             let mut arms = Vec::new();
-            let mut errors = None;
+            let mut errors =
+                super::misplaced(&input.attrs, "message", "the variants, not the enum").err();
 
             for variant in &data.variants {
                 let name = &variant.ident;
@@ -51,7 +51,11 @@ pub(super) fn expand(input: DeriveInput) -> Result<TokenStream> {
                 return Err(error);
             }
 
-            quote!(match self { #(#arms)* })
+            if arms.is_empty() {
+                quote!(match *self {})
+            } else {
+                quote!(match self { #(#arms)* })
+            }
         }
         Data::Union(..) => {
             return Err(Error::new_spanned(ident, "a message can't be a union"));
@@ -91,6 +95,14 @@ fn arm(
             attr,
             "duplicate #[message(\"...\")] attribute",
         ));
+    }
+
+    for field in fields {
+        super::misplaced(
+            &field.attrs,
+            "message",
+            "the variant or struct, not a field",
+        )?;
     }
 
     let Format { string, args } = attr.parse_args()?;
