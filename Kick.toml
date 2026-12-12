@@ -1,2 +1,9 @@
+[[badge]]
+id = "manual"
+alt = "manual"
+src = "https://img.shields.io/badge/manual-because-2b4c7e?style=for-the-badge&logo=mdbook&logoColor=white"
+href = "https://udoprog.github.io/because/#/manual/"
+height = "{{badge_height}}"
+
 [[version_group]]
 crates = ["because", "because-macros"]

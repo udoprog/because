@@ -11,10 +11,34 @@
 **Errors that know what failed, and why.**
 
 An error has two parts: a *message* that says what you were doing, and a
-*source* that says what went wrong underneath. **because** keeps them as
+*source* that says what went wrong underneath. `because` keeps them as
 separate types so any message can pair with any source. You declare each
-operation once, declare each kind of cause once, and attach the message right
-where a call can fail.
+operation once, declare each kind of cause once, and attach the message
+right where a call can fail.
+
+Where [`anyhow`] is a dynamic container for any error chain in applications,
+`because` mimics that pattern statically so it is suitable for libraries:
+you declare your messages and causes as concrete types, attach context with
+`.context(...)`, and keep your internal variants private behind a single
+typed `Error`.
+
+**[Visit the site][site]** for a tour, or **[read the manual][manual]** for
+the full guide.
+
+<br>
+
+## How it works
+
+You declare three small types and derive the traits around them:
+
+* [`Error`] is the error struct your functions return, holding a `message`
+  and an optional `source`.
+* [`Message`] is an enum (or struct) describing what the library was doing
+  when a failure occurred—carrying context like a path, key, or input value
+  while leaving the underlying reason to [`Source`].
+* [`Source`] is an enum with one variant for each underlying cause.
+
+Then import [`Context`] to attach messages to any [`Result`] or [`Option`]:
 
 ```rust
 use std::path::Path;
@@ -64,10 +88,24 @@ fn parse_port(config: &str) -> Result<u16, Error> {
     port.parse()
         .with_context(|| Message::ParsingPort(port.to_owned()))
 }
+
+let error = parse_port("port=http").unwrap_err();
+assert_eq!(error.to_string(), "Parsing port \"http\"");
+
+let source = std::error::Error::source(&error).unwrap();
+assert_eq!(source.to_string(), "invalid digit found in string");
+
+let error = parse_port("").unwrap_err();
+assert_eq!(error.to_string(), "Missing port");
+assert!(std::error::Error::source(&error).is_none());
+
+let error = read_port(Path::new("does/not/exist")).unwrap_err();
+assert_eq!(error.to_string(), "Reading does/not/exist");
+assert!(std::error::Error::source(&error).is_some());
 ```
 
-**[Visit the site][site]** for a tour, or **[read the manual][manual]** to see
-how everything fits together.
+`Error` is public while `Message` and `Source` stay private to your crate,
+leaving you free to change them without breaking callers.
 
 <br>
 
@@ -85,7 +123,7 @@ because = "0.1"
 ```
 
 Then declare your `Error`, `Message` and `Source` types, import
-[`because::Context`], and attach messages with `.context(...)` or
+[`Context`], and attach messages with `.context(...)` or
 `.with_context(|| ...)`. See [Getting started][getting-started] for a
 walkthrough.
 
@@ -136,18 +174,150 @@ own cause. See [Why because?][why-because] for a closer comparison.
 
 <br>
 
+## Chaining errors
+
+An error can reference itself in `Source` (with a boxed `source` field) so
+higher-level functions can wrap lower-level `Result<T, Error>` calls with
+`.context(...)`. This builds multi-layer error chains like [`anyhow`], while
+keeping the entire chain statically typed:
+
+```rust
+use std::error::Error as _;
+use std::io;
+use std::path::{Path, PathBuf};
+use because::Context;
+
+#[derive(because::Error)]
+pub struct Error {
+    message: Message,
+    source: Option<Box<Source>>,
+}
+
+#[derive(because::Message)]
+pub(crate) enum Message {
+    #[message("Starting server")]
+    StartingServer,
+    #[message("Reading {0}")]
+    Reading(PathBuf),
+}
+
+#[derive(Debug, because::Source)]
+enum Source {
+    Io(io::Error),
+    Nested(Error),
+}
+
+fn read_config(path: &Path) -> Result<String, Error> {
+    std::fs::read_to_string(path).with_context(|| Message::Reading(path.to_owned()))
+}
+
+fn start() -> Result<(), Error> {
+    let _config = read_config(Path::new("does/not/exist")).context(Message::StartingServer)?;
+    Ok(())
+}
+
+let error = start().unwrap_err();
+assert_eq!(error.to_string(), "Starting server");
+
+let inner = error.source().unwrap();
+assert_eq!(inner.to_string(), "Reading does/not/exist");
+assert!(inner.source().unwrap().is::<io::Error>());
+```
+
+<br>
+
+## Errors without a source
+
+An error doesn't need a `source` field at all. Every `Error` implements
+`From<Message>`, so you can construct one directly from a message:
+
+```rust
+#[derive(because::Error)]
+struct Error {
+    message: Message,
+}
+
+#[derive(because::Message)]
+enum Message {
+    #[message("Expected {expected} bytes, got {actual}")]
+    BadLength { expected: usize, actual: usize },
+}
+
+fn check(bytes: &[u8]) -> Result<(), Error> {
+    if bytes.len() != 4 {
+        return Err(Error::from(Message::BadLength {
+            expected: 4,
+            actual: bytes.len(),
+        }));
+    }
+
+    Ok(())
+}
+
+assert_eq!(check(b"abc").unwrap_err().to_string(), "Expected 4 bytes, got 3");
+```
+
+<br>
+
+## Causes that don't implement `Error`
+
+Some failure types only implement `Debug` or `Display`. Mark the variant
+with `#[source(debug)]` or `#[source(display)]` to report them through that
+trait without allocating:
+
+```rust
+use because::Context;
+
+#[derive(Debug)]
+struct Code(u32);
+
+#[derive(because::Error)]
+struct Error {
+    message: Message,
+    source: Option<Source>,
+}
+
+#[derive(because::Message)]
+enum Message {
+    #[message("Calling device")]
+    Calling,
+}
+
+#[derive(Debug, because::Source)]
+enum Source {
+    #[source(debug)]
+    Code(Code),
+    #[source(display)]
+    Text(String),
+}
+
+let result: Result<(), Code> = Err(Code(42));
+let error = result.context(Message::Calling).unwrap_err();
+
+let source = std::error::Error::source(&error).unwrap();
+assert_eq!(source.to_string(), "Code(42)");
+```
+
+<br>
+
 ## Features
 
 * `std` (default) — formats `Path` and `PathBuf` fields in messages without
   calling [`Path::display`]. Enables `alloc`.
-* `alloc` — allows `source: Option<Box<Source>>` to keep the error small on the
-  stack.
+* `alloc` — allows `source: Option<Box<Source>>` to keep the error small on
+  the stack.
 
-Without default features, the crate is `#![no_std]` and requires no allocator.
+Without default features, the crate is `#![no_std]` and requires no
+allocator.
 
 [`anyhow`]: https://docs.rs/anyhow
-[`because::Context`]: https://docs.rs/because/latest/because/trait.Context.html
+[`Context`]: https://docs.rs/because/latest/because/trait.Context.html
+[`Error`]: https://docs.rs/because/latest/because/derive.Error.html
+[`Message`]: https://docs.rs/because/latest/because/derive.Message.html
+[`Option`]: https://doc.rust-lang.org/core/option/enum.Option.html
 [`Path::display`]: https://doc.rust-lang.org/std/path/struct.Path.html#method.display
+[`Result`]: https://doc.rust-lang.org/core/result/enum.Result.html
+[`Source`]: https://docs.rs/because/latest/because/derive.Source.html
 [`thiserror`]: https://docs.rs/thiserror
 [getting-started]: https://udoprog.github.io/because/#/manual/getting-started
 [manual]: https://udoprog.github.io/because/#/manual/
