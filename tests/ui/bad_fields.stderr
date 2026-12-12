@@ -61,7 +61,7 @@ help: the trait `std::fmt::Display` is not implemented for `C`
    |
 26 | struct C;
    | ^^^^^^^^
-help: the trait `Debug` is conditionally implemented for `because::__private0::Quoted<'_, T>`
+help: the trait `Debug` is conditionally implemented for `because::__private1::Quoted<'_, T>`
   --> src/private.rs
    |
    | / impl<T> fmt::Debug for Quoted<'_, T>
@@ -70,6 +70,6 @@ help: the trait `Debug` is conditionally implemented for `because::__private0::Q
    | |________------------^
    |          |
    |          unsatisfied requirement introduced here: `C: std::fmt::Display`
-   = note: required for `because::__private0::Quoted<'_, C>` to implement `Debug`
-   = note: required for the cast from `&because::__private0::Quoted<'_, C>` to `&dyn Debug`
+   = note: required for `because::__private1::Quoted<'_, C>` to implement `Debug`
+   = note: required for the cast from `&because::__private1::Quoted<'_, C>` to `&dyn Debug`
    = note: this error originates in the derive macro `because::Error` (in Nightly builds, run with -Z macro-backtrace for more info)
