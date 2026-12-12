@@ -714,6 +714,32 @@ fn raw_identifiers() {
 }
 
 #[test]
+fn raw_field_names() {
+    #[derive(because::Error)]
+    struct Error {
+        r#message: Message,
+        r#source: Option<Source>,
+    }
+
+    #[derive(because::Message)]
+    #[message("Failed")]
+    struct Message;
+
+    #[derive(Debug, because::Source)]
+    enum Source {
+        Fmt(fmt::Error),
+    }
+
+    let error = fail(fmt::Error).context(Message).unwrap_err();
+    assert_eq!(error.to_string(), "Failed");
+    assert!(error.source().unwrap().is::<fmt::Error>());
+    assert_eq!(
+        format!("{error:?}"),
+        "Error { message: \"Failed\", source: Some(Fmt(Error)) }"
+    );
+}
+
+#[test]
 fn disabled_variants() {
     #[derive(because::Error)]
     struct Error {

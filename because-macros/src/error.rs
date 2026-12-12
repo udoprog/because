@@ -278,7 +278,12 @@ fn find<'a>(
 
     let field = marked.or_else(|| {
         let mut fields = fields.iter().copied();
-        fields.find(|field| field.ident.as_ref().is_some_and(|ident| ident == name))
+        fields.find(|field| {
+            field
+                .ident
+                .as_ref()
+                .is_some_and(|ident| ident.unraw() == name)
+        })
     });
 
     match (field, misplaced) {
