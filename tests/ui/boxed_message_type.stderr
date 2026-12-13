@@ -1,0 +1,23 @@
+error: the type of a boxed message has to be written out as `Box<...>`
+ --> tests/ui/boxed_message_type.rs:8:14
+  |
+8 |     message: Alias,
+  |              ^^^^^
+
+error: the type of a boxed message has to be written out as `Box<...>`
+  --> tests/ui/boxed_message_type.rs:14:14
+   |
+14 |     message: PlainMessage,
+   |              ^^^^^^^^^^^^
+
+error: the type of a boxed message has to be written out as `Box<...>`
+  --> tests/ui/boxed_message_type.rs:20:14
+   |
+20 |     message: (TupleMessage,),
+   |              ^^^^^^^^^^^^^^^
+
+error: the type of a boxed message has to be written out as `Box<...>`
+  --> tests/ui/boxed_message_type.rs:26:14
+   |
+26 |     message: Pair<FirstMessage, SecondMessage>,
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

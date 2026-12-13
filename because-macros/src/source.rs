@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use proc_macro2::{Ident, Punct, Span, TokenStream, TokenTree};
+use proc_macro2::{Ident, Span, TokenStream};
 use quote::{ToTokens, quote, quote_spanned};
 use syn::{Attribute, Data, DeriveInput, Fields, Generics, Type};
 
@@ -306,7 +306,7 @@ fn parse_options(cx: &Ctxt, attrs: &[Attribute]) -> Options {
             continue;
         };
 
-        for (option, comma) in split(list.tokens.clone()) {
+        for (option, comma) in super::split(list.tokens.clone()) {
             if option.is_empty() {
                 cx.error(comma, EXPECTED);
                 is_clear = false;
@@ -348,26 +348,4 @@ fn parse_options(cx: &Ctxt, attrs: &[Attribute]) -> Options {
             (false, false) => Convert::Unclear,
         },
     }
-}
-
-/// Split at the commas. The parsers in syn stop at the first error, but this
-/// makes it possible to go on with the next option.
-fn split(tokens: TokenStream) -> Vec<(TokenStream, Option<Punct>)> {
-    let mut items = Vec::new();
-    let mut item = TokenStream::new();
-
-    for token in tokens {
-        match token {
-            TokenTree::Punct(punct) if punct.as_char() == ',' => {
-                items.push((std::mem::take(&mut item), Some(punct)));
-            }
-            token => item.extend([token]),
-        }
-    }
-
-    if !item.is_empty() {
-        items.push((item, None));
-    }
-
-    items
 }

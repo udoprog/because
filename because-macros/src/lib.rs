@@ -13,7 +13,7 @@
 
 #![deny(missing_docs)]
 
-use proc_macro2::{Ident, Span, TokenStream};
+use proc_macro2::{Ident, Punct, Span, TokenStream, TokenTree};
 use quote::{ToTokens, TokenStreamExt, quote};
 use syn::ext::IdentExt;
 use syn::spanned::Spanned;
@@ -50,7 +50,8 @@ impl ToTokens for private {
 /// Apply this to a struct with named fields:
 ///
 /// * `message` holds what you were doing — any type implementing `Display`,
-///   usually deriving [`Message`].
+///   usually deriving [`Message`]. Mark it with `#[error(boxed)]` to store it as
+///   `Box<Message>`.
 /// * `source` holds the optional cause as `Option<Source>` or
 ///   `Option<Box<Source>>`, where `Source` derives [`Source`]. Omit it for
 ///   errors that never wrap another error.
@@ -58,6 +59,11 @@ impl ToTokens for private {
 ///
 /// If you want different field names, mark them with `#[message]` and
 /// `#[source]`. Each attribute takes no arguments and can appear at most once.
+///
+/// `#[error(boxed)]` only changes how the message is stored: `From` and
+/// [`Context`] still take the message itself, never the box. The type has to be
+/// written out as `Box<Message>`, since this is where the derive finds the
+/// message. A box without the attribute is an error.
 ///
 /// Generic parameters, `where` clauses, and field default values are not
 /// supported.
@@ -167,6 +173,55 @@ impl ToTokens for private {
 /// assert!(error.source().unwrap().is::<ParseIntError>());
 /// ```
 ///
+/// An error is at least as large as the largest variant of its message. If that
+/// is too much, which clippy reports as [`result_large_err`], then the message can
+/// be boxed too. It's marked with `#[error(boxed)]`, and is still used without the
+/// box:
+///
+/// ```
+/// use because::Context;
+///
+/// #[derive(because::Error)]
+/// struct Error {
+///     #[error(boxed)]
+///     message: Box<Message>,
+/// }
+///
+/// #[derive(because::Message)]
+/// enum Message {
+///     #[message("Missing {0}")]
+///     Missing(&'static str),
+///     #[message("Copying {from} to {to} as {user}")]
+///     Copying { from: String, to: String, user: String },
+/// }
+///
+/// assert!(size_of::<Error>() < size_of::<Message>());
+///
+/// let error = None::<u32>.context(Message::Missing("port")).unwrap_err();
+/// assert_eq!(error.to_string(), "Missing port");
+/// assert!(matches!(*error.message, Message::Missing("port")));
+///
+/// let error = Error::from(Message::Copying {
+///     from: String::from("a"),
+///     to: String::from("b"),
+///     user: String::from("root"),
+/// });
+/// assert_eq!(error.to_string(), "Copying a to b as root");
+/// ```
+///
+/// It can't be left out:
+///
+/// ```compile_fail
+/// #[derive(because::Error)]
+/// struct Error {
+///     message: Box<Message>,
+/// }
+///
+/// #[derive(because::Message)]
+/// #[message("Failed")]
+/// struct Message;
+/// ```
+///
 /// Fields with other names are marked, and the remaining ones get their default
 /// value:
 ///
@@ -240,8 +295,9 @@ impl ToTokens for private {
 /// [`core::error::Error`]: https://doc.rust-lang.org/core/error/trait.Error.html
 /// [`Default::default()`]: https://doc.rust-lang.org/core/default/trait.Default.html#tymethod.default
 /// [`Message`]: macro@Message
+/// [`result_large_err`]: https://rust-lang.github.io/rust-clippy/stable/index.html#result_large_err
 /// [`Source`]: macro@Source
-#[proc_macro_derive(Error, attributes(message, source))]
+#[proc_macro_derive(Error, attributes(error, message, source))]
 pub fn derive_error(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
     derive(input, error::expand)
 }
@@ -650,6 +706,28 @@ fn arguments(attr: &Attribute) -> Option<&MetaList> {
         }
         _ => None,
     }
+}
+
+/// Split at the commas. The parsers in syn stop at the first error, but this
+/// makes it possible to go on with the next option.
+fn split(tokens: TokenStream) -> Vec<(TokenStream, Option<Punct>)> {
+    let mut items = Vec::new();
+    let mut item = TokenStream::new();
+
+    for token in tokens {
+        match token {
+            TokenTree::Punct(punct) if punct.as_char() == ',' => {
+                items.push((std::mem::take(&mut item), Some(punct)));
+            }
+            token => item.extend([token]),
+        }
+    }
+
+    if !item.is_empty() {
+        items.push((item, None));
+    }
+
+    items
 }
 
 /// What an item is called in errors.

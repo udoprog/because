@@ -1,0 +1,49 @@
+error: a field can't have a default value, it's filled in with `Default::default()`
+  --> tests/ui/recover_boxed_message.rs:12:26
+   |
+12 |         pub retries: u32 = 3,
+   |                          ^^^
+
+error: expected `boxed`
+  --> tests/ui/recover_boxed_message.rs:28:17
+   |
+28 |         #[error(box)]
+   |                 ^^^
+
+error: #[error] has to be on the message, not the struct
+  --> tests/ui/recover_boxed_message.rs:39:5
+   |
+39 |     #[error(boxed)]
+   |     ^^^^^^^^^^^^^^^
+
+error: the type of a boxed message has to be written out as `Box<...>`
+  --> tests/ui/recover_boxed_message.rs:53:22
+   |
+53 |         pub message: Message,
+   |                      ^^^^^^^
+
+error: missing #[message("...")] attribute
+  --> tests/ui/recover_boxed_message.rs:69:16
+   |
+69 |     pub struct Message;
+   |                ^^^^^^^
+
+error: generic parameters are not supported
+  --> tests/ui/recover_boxed_message.rs:74:21
+   |
+74 |     pub struct Error<T> {
+   |                     ^^^
+
+error: generic parameters are not supported
+  --> tests/ui/recover_boxed_message.rs:81:23
+   |
+81 |     pub struct Message<T>(pub T);
+   |                       ^^^
+
+error[E0658]: default values on fields are experimental
+  --> tests/ui/recover_boxed_message.rs:12:25
+   |
+12 |         pub retries: u32 = 3,
+   |                         ^^^^
+   |
+   = note: see issue #132162 <https://github.com/rust-lang/rust/issues/132162> for more information

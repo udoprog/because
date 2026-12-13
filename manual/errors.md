@@ -67,6 +67,51 @@ fn check(bytes: &[u8]) -> Result<(), Error> {
 Even without a `source` field, you can still use `.context(message)` on an
 `Option<T>` or convert a `Message` with `From` / `?`.
 
+## Boxing the message
+
+An `Error` is at least as large as the largest variant of its `Message`, so a
+single variant with a few `String` fields makes every `Result<T, Error>` large.
+Clippy reports this as [`result_large_err`] once the error reaches 128 bytes.
+
+Mark the field with `#[error(boxed)]` to store the message in a box instead:
+
+```rust
+#[derive(because::Error)]
+struct Error {
+    #[error(boxed)]
+    message: Box<Message>,
+    source: Option<Box<Source>>,
+}
+
+#[derive(because::Message)]
+enum Message {
+    #[message("Missing {0}")]
+    Missing(&'static str),
+    #[message("Copying {from} to {to} as {user}")]
+    Copying { from: String, to: String, user: String },
+}
+
+#[derive(Debug, because::Source)]
+enum Source {
+    Io(std::io::Error),
+}
+
+fn port(port: Option<u16>) -> Result<u16, Error> {
+    port.context(Message::Missing("port"))
+}
+```
+
+The box is only how the message is stored. `.context(message)`,
+`.with_context(|| message)` and `Error::from(message)` all take the message
+itself. It's only put in a box once there is an error.
+
+This is worth it when a message is large and can't easily be made smaller. If the
+message is small, the box only costs an allocation for every error.
+
+The type has to be written out as `Box<Message>`, since this is where the derive
+finds the message: an alias such as `type Boxed = Box<Message>` is an error. So is
+a box without `#[error(boxed)]`.
+
 ## Custom field names and extra fields
 
 By default, the derive looks for fields named `message` and `source`. If you
@@ -128,5 +173,8 @@ This lets you expose targeted inspection methods to callers without making
 * Field default values are not supported.
 * `#[message]` and `#[source]` take no arguments and can each be used on at most
   one field.
+* `#[error(boxed)]` can only be used on the message. It doesn't say which field
+  that is, so one that isn't called `message` needs `#[message]` too.
 
 [`because::Context`]: https://docs.rs/because/latest/because/trait.Context.html
+[`result_large_err`]: https://rust-lang.github.io/rust-clippy/stable/index.html#result_large_err

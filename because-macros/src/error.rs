@@ -4,7 +4,10 @@ use proc_macro2::{Span, TokenStream};
 use quote::{quote, quote_spanned};
 use syn::ext::IdentExt;
 use syn::spanned::Spanned;
-use syn::{Data, DeriveInput, Error, Fields, GenericParam, Generics, Ident, Meta, Type, TypeParam};
+use syn::{
+    Attribute, Data, DeriveInput, Error, Fields, GenericArgument, GenericParam, Generics, Ident,
+    Meta, PathArguments, Type, TypeParam,
+};
 
 use super::{ContextError, Ctxt, dummy, private};
 
@@ -12,9 +15,17 @@ struct Model<'a> {
     ident: &'a Ident,
     generics: &'a Generics,
     fields: Vec<Field<'a>>,
-    message: Result<&'a syn::Field, ContextError>,
+    message: Result<Message<'a>, ContextError>,
     /// This fails if there is a source, but not which field it is.
     source: Result<Option<&'a syn::Field>, ContextError>,
+}
+
+struct Message<'a> {
+    field: &'a syn::Field,
+    /// The type of the message itself, which is the one in the box if the field
+    /// is marked with `#[error(boxed)]`.
+    ty: &'a Type,
+    is_boxed: bool,
 }
 
 struct Field<'a> {
@@ -22,6 +33,9 @@ struct Field<'a> {
     ty: &'a Type,
     role: Role,
 }
+
+/// The attribute with `#[error(boxed)]`, unless there is a mistake in it.
+type Marker<'a> = Result<&'a Attribute, ContextError>;
 
 enum Role {
     Message,
@@ -49,10 +63,15 @@ pub(super) fn expand(
         ..
     } = model;
 
-    let message = message?;
+    let Message {
+        field,
+        ty: message_ty,
+        is_boxed,
+    } = message?;
     let source = source?;
 
-    let (message, message_ty) = (&message.ident, &message.ty);
+    let (message, field_ty) = (&field.ident, &field.ty);
+    let message_span = super::located_at(field_ty);
     let source = source.map(|source| (&source.ident, &source.ty));
 
     let from = Ident::new("message", Span::mixed_site());
@@ -62,6 +81,9 @@ pub(super) fn expand(
         let span = super::located_at(ty);
 
         match role {
+            Role::Message if is_boxed => quote_spanned! {span=>
+                #name: <#ty as ::core::convert::From<#message_ty>>::from(#from)
+            },
             Role::Message => quote!(#name: #from),
             Role::Source => {
                 quote_spanned!(span=> #name: <#ty as ::because::#private::Slot>::empty())
@@ -78,9 +100,9 @@ pub(super) fn expand(
         let span = super::located_at(ty);
 
         match role {
-            Role::Message => {
-                quote_spanned!(span=> .field(#string, &::because::#private::Quoted(&self.#name)))
-            }
+            // This is what the error displays as too. Using that means that the
+            // type is only reported once if it can't be displayed.
+            Role::Message => quote!(.field(#string, &::because::#private::Quoted(self))),
             Role::Source | Role::Other => quote_spanned!(span=> .field(#string, &self.#name)),
         }
     });
@@ -126,8 +148,21 @@ pub(super) fn expand(
         }
     };
 
+    let check = (!is_boxed).then(|| {
+        quote_spanned! {message_span=>
+            {
+                use ::because::#private::Unboxed as _;
+                ::because::#private::Check::<#field_ty>::new().__check();
+            }
+        }
+    });
+
     let name = ident.unraw().to_string();
     let f = Ident::new("f", Span::mixed_site());
+
+    let display = quote_spanned! {message_span=>
+        <#message_ty as ::core::fmt::Display>::fmt(&self.#message, #f)
+    };
 
     tokens.extend(quote! {
         #[automatically_derived]
@@ -140,6 +175,7 @@ pub(super) fn expand(
             #[inline]
             #[allow(deprecated)]
             fn from(#from: #message_ty) -> Self {
+                #check
                 Self { #(#init,)* }
             }
         }
@@ -152,7 +188,7 @@ pub(super) fn expand(
                     return ::because::#private::chain(self, #f);
                 }
 
-                <#message_ty as ::core::fmt::Display>::fmt(&self.#message, #f)
+                #display
             }
         }
 
@@ -197,7 +233,7 @@ fn expand_dummy(model: &Model<'_>, tokens: &mut TokenStream) {
         return;
     };
 
-    let message_ty = &message.ty;
+    let message_ty = message.ty;
 
     if dummy::can_convert(ident, generics, message_ty) {
         tokens.extend(dummy::from(ident, generics, message_ty));
@@ -287,6 +323,17 @@ fn parse<'a>(cx: &Ctxt, input: &'a DeriveInput) -> Model<'a> {
         }
     }
 
+    let mut misplaced = None;
+
+    for attr in super::attributes(&input.attrs, "error") {
+        let kind = super::kind(&input.data);
+        let message = format!("#[error] has to be on the message, not the {kind}");
+        misplaced = Some(cx.error(attr, &message));
+    }
+
+    let markers = fields.iter().map(|field| parse_marker(cx, &field.attrs));
+    let markers = markers.collect::<Vec<_>>();
+
     for field in &fields {
         if let Some((eq, value)) = &field.default {
             cx.error(
@@ -305,7 +352,19 @@ fn parse<'a>(cx: &Ctxt, input: &'a DeriveInput) -> Model<'a> {
     };
 
     let message = match (message, wrong_item) {
-        (Ok(Some(message)), _) => Ok(message),
+        (Ok(Some(field)), _) => {
+            let mut marker = misplaced.map(Err);
+
+            for (&other, found) in fields.iter().zip(markers) {
+                if ptr::eq(other, field) {
+                    marker = found.or(marker);
+                } else if let Some(Ok(attr)) = found {
+                    cx.error(attr, "#[error(boxed)] has to be on the message");
+                }
+            }
+
+            Ok(parse_message(cx, field, marker))
+        }
         (Err(error), _) | (Ok(None), Some(error)) => Err(error),
         (Ok(None), None) => Err(cx.error(
             ident,
@@ -313,7 +372,7 @@ fn parse<'a>(cx: &Ctxt, input: &'a DeriveInput) -> Model<'a> {
         )),
     };
 
-    let is_message = |field| matches!(message, Ok(message) if ptr::eq(field, message));
+    let is_message = |field| matches!(&message, Ok(message) if ptr::eq(field, message.field));
     let is_source = |field| matches!(source, Ok(Some(source)) if ptr::eq(field, source));
 
     let fields = fields.into_iter().filter_map(|field| {
@@ -340,6 +399,84 @@ fn parse<'a>(cx: &Ctxt, input: &'a DeriveInput) -> Model<'a> {
         fields,
         message,
         source,
+    }
+}
+
+/// The message is in a box if its field has a `marker`. One with a mistake in it
+/// still says so.
+fn parse_message<'a>(cx: &Ctxt, field: &'a syn::Field, marker: Option<Marker<'_>>) -> Message<'a> {
+    let boxed = marker.as_ref().and_then(|_| unboxed(&field.ty));
+
+    if let (Some(Ok(_)), None) = (marker, boxed) {
+        cx.error(
+            &field.ty,
+            "the type of a boxed message has to be written out as `Box<...>`",
+        );
+    }
+
+    Message {
+        field,
+        ty: boxed.unwrap_or(&field.ty),
+        is_boxed: boxed.is_some(),
+    }
+}
+
+/// Parse all of the `#[error(..)]` attributes on a field, where the only option
+/// is `boxed`. This is the attribute with it, if there are any.
+fn parse_marker<'a>(cx: &Ctxt, attrs: &'a [Attribute]) -> Option<Marker<'a>> {
+    const EXPECTED: &str = "expected `boxed`";
+
+    let mut boxed = None;
+    let mut wrong = None;
+
+    for attr in super::attributes(attrs, "error") {
+        let Some(list) = super::arguments(attr) else {
+            let message = "expected an option in parentheses, as in #[error(boxed)]";
+            wrong = Some(cx.error(attr, message));
+            continue;
+        };
+
+        for (option, comma) in super::split(list.tokens.clone()) {
+            let name = syn::parse2::<Ident>(option.clone());
+
+            if option.is_empty() {
+                wrong = Some(cx.error(comma, EXPECTED));
+            } else if !name.is_ok_and(|name| name == "boxed") {
+                wrong = Some(cx.error(option, EXPECTED));
+            } else if boxed.is_some() {
+                wrong = Some(cx.error(option, "this option has already been given"));
+            } else {
+                boxed = Some(attr);
+            }
+        }
+    }
+
+    wrong.map(Err).or(boxed.map(Ok))
+}
+
+/// The only type argument of `ty`, which is what's in it if it's a box. An alias
+/// can have any name, so it isn't looked at. The compiler reports anything that
+/// can't be made from the argument.
+fn unboxed(ty: &Type) -> Option<&Type> {
+    let path = match ty {
+        Type::Group(ty) => return unboxed(&ty.elem),
+        Type::Paren(ty) => return unboxed(&ty.elem),
+        Type::Path(ty) => &ty.path,
+        _ => return None,
+    };
+
+    let PathArguments::AngleBracketed(arguments) = &path.segments.last()?.arguments else {
+        return None;
+    };
+
+    let mut types = arguments.args.iter().filter_map(|argument| match argument {
+        GenericArgument::Type(ty) => Some(ty),
+        _ => None,
+    });
+
+    match (types.next(), types.next()) {
+        (Some(ty), None) => Some(ty),
+        _ => None,
     }
 }
 

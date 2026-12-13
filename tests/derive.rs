@@ -981,6 +981,275 @@ fn without_source_field() {
     assert_eq!(error.message.to_string(), "Failed");
 }
 
+/// None of this needs a feature, since the box is never named by because.
+mod boxed_message {
+    use super::*;
+
+    // Private, even though one of the errors isn't.
+    #[derive(because::Message)]
+    enum Message {
+        #[message("Missing")]
+        Missing,
+        #[message("Copying {from} to {to}")]
+        Copying { from: String, to: String },
+        #[message("It's a \"quote\"")]
+        Quote,
+    }
+
+    #[derive(Debug, because::Source)]
+    enum Source {
+        Fmt(fmt::Error),
+        Nested(Box<Error>),
+    }
+
+    #[derive(because::Error)]
+    pub struct Error {
+        #[error(boxed)]
+        message: Box<Message>,
+        source: Option<Source>,
+    }
+
+    fn copying() -> Message {
+        Message::Copying {
+            from: String::from("a"),
+            to: String::from("b"),
+        }
+    }
+
+    #[test]
+    fn context() {
+        let error = fail(fmt::Error).context(copying()).unwrap_err();
+        assert!(matches!(*error.message, Message::Copying { .. }));
+        assert_eq!(error.to_string(), "Copying a to b");
+        assert!(error.source().unwrap().is::<fmt::Error>());
+
+        let error = fail(fmt::Error).with_context(copying).unwrap_err();
+        assert_eq!(error.to_string(), "Copying a to b");
+        assert!(error.source().unwrap().is::<fmt::Error>());
+    }
+
+    #[test]
+    fn option() {
+        let error = None::<u32>.context(Message::Missing).unwrap_err();
+        assert_eq!(error.to_string(), "Missing");
+        assert!(error.source().is_none());
+
+        let error = None::<u32>.with_context(copying).unwrap_err();
+        assert_eq!(error.to_string(), "Copying a to b");
+    }
+
+    #[test]
+    fn convert() {
+        fn check() -> Result<(), Error> {
+            Err(Message::Missing)?
+        }
+
+        assert_eq!(check().unwrap_err().to_string(), "Missing");
+        assert_eq!(Error::from(copying()).to_string(), "Copying a to b");
+    }
+
+    #[test]
+    fn format() {
+        let error = fail(fmt::Error).context(Message::Quote).unwrap_err();
+        let error = fail(Box::new(error)).context(copying()).unwrap_err();
+        assert_eq!(format!("{error}"), "Copying a to b");
+        assert_eq!(
+            format!("{error:#}"),
+            format!("Copying a to b: It's a \"quote\": {}", fmt::Error)
+        );
+
+        let error = Error::from(Message::Quote);
+        assert_eq!(
+            format!("{error:?}"),
+            "Error { message: \"It's a \\\"quote\\\"\", source: None }"
+        );
+    }
+
+    #[test]
+    fn size() {
+        #[derive(because::Error)]
+        struct Error {
+            #[error(boxed)]
+            message: Box<Message>,
+        }
+
+        #[derive(because::Message)]
+        #[message("Copying {0} to {1}")]
+        struct Message(String, String);
+
+        assert_eq!(size_of::<Error>(), size_of::<usize>());
+        assert!(size_of::<Error>() < size_of::<Message>());
+
+        let error = Error::from(Message(String::from("a"), String::from("b")));
+        assert_eq!(error.to_string(), "Copying a to b");
+        assert!(error.source().is_none());
+    }
+
+    /// The message is named by implementations for it, and private everywhere.
+    #[test]
+    fn visibility() {
+        macro_rules! declare {
+            ($name:ident, $($vis:tt)*) => {
+                mod $name {
+                    pub(super) mod nested {
+                        #[derive(because::Error)]
+                        $($vis)* struct Error {
+                            #[error(boxed)]
+                            message: Box<Message>,
+                            source: Option<Source>,
+                        }
+
+                        #[derive(because::Message)]
+                        #[message("Failed")]
+                        struct Message;
+
+                        #[derive(Debug, because::Source)]
+                        enum Source {
+                            Fmt(std::fmt::Error),
+                        }
+
+                        pub fn check() {
+                            use because::Context;
+
+                            let error = Err::<(), _>(std::fmt::Error).context(Message);
+                            let error: Error = error.unwrap_err();
+                            assert_eq!(error.to_string(), "Failed");
+                            assert!(std::error::Error::source(&error).is_some());
+                        }
+                    }
+                }
+
+                $name::nested::check();
+            };
+        }
+
+        declare!(private,);
+        declare!(in_super, pub(super));
+        declare!(in_crate, pub(crate));
+        declare!(public, pub);
+    }
+
+    #[test]
+    fn custom_display() {
+        struct Custom(&'static str);
+
+        impl fmt::Display for Custom {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str(self.0)
+            }
+        }
+
+        #[derive(because::Error)]
+        struct Error {
+            #[error(boxed)]
+            message: Box<Custom>,
+        }
+
+        let error = None::<u32>.context(Custom("Failed")).unwrap_err();
+        assert_eq!(error.to_string(), "Failed");
+        assert_eq!(format!("{error:?}"), "Error { message: \"Failed\" }");
+    }
+
+    #[test]
+    fn marked_field() {
+        #[derive(because::Error)]
+        struct Error {
+            // Isn't the message.
+            message: u32,
+            #[message]
+            #[error(boxed)]
+            what: std::boxed::Box<What>,
+            #[source]
+            why: Option<Why>,
+        }
+
+        #[derive(because::Message)]
+        #[message("Failed {0}")]
+        struct What(u32);
+
+        #[derive(Debug, because::Source)]
+        enum Why {
+            Fmt(fmt::Error),
+        }
+
+        let error = fail(fmt::Error).context(What(1)).unwrap_err();
+        assert_eq!(error.what.0, 1);
+        assert_eq!(error.message, 0);
+        assert_eq!(error.to_string(), "Failed 1");
+        assert!(error.source().unwrap().is::<fmt::Error>());
+    }
+
+    /// The box can have another name, as long as the message is written out.
+    #[test]
+    fn alias() {
+        type Alias<T> = Box<T>;
+
+        #[derive(because::Error)]
+        struct Error {
+            #[error(boxed)]
+            message: Alias<Message>,
+        }
+
+        #[derive(because::Message)]
+        #[message("Failed")]
+        struct Message;
+
+        let error = None::<u32>.context(Message).unwrap_err();
+        assert_eq!(error.to_string(), "Failed");
+    }
+
+    #[test]
+    fn types_from_macro() {
+        macro_rules! declare {
+            ($error:ident, $field:ty) => {
+                #[derive(because::Error)]
+                struct $error {
+                    #[error(boxed)]
+                    message: $field,
+                }
+            };
+            ($error:ident, box $message:ty) => {
+                #[derive(because::Error)]
+                struct $error {
+                    #[error(boxed)]
+                    message: Box<$message>,
+                }
+            };
+        }
+
+        declare!(First, Box<FirstMessage>);
+        declare!(Second, box SecondMessage);
+
+        #[derive(because::Message)]
+        #[message("First")]
+        struct FirstMessage;
+
+        #[derive(because::Message)]
+        #[message("Second")]
+        struct SecondMessage;
+
+        assert_eq!(First::from(FirstMessage).to_string(), "First");
+        assert_eq!(Second::from(SecondMessage).to_string(), "Second");
+    }
+
+    /// A box is never a message, so a trait object has to be in one.
+    #[test]
+    #[cfg(feature = "alloc")]
+    fn trait_object() {
+        #[derive(because::Error)]
+        struct Error {
+            message: Message,
+        }
+
+        #[derive(because::Message)]
+        #[message("Failed {0}")]
+        struct Message(Box<dyn fmt::Display>);
+
+        let error = None::<u32>.context(Message(Box::new(1))).unwrap_err();
+        assert_eq!(error.to_string(), "Failed 1");
+    }
+}
+
 #[test]
 fn boxed_error_as_source() {
     #[derive(because::Error)]

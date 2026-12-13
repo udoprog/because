@@ -10,6 +10,16 @@ struct Error {
     attempts: u32,
 }
 
+#[derive(::because::Error)]
+struct Boxed {
+    #[error(boxed)]
+    message: ::std::boxed::Box<BoxedMessage>,
+}
+
+#[derive(::because::Message)]
+#[message("Boxed")]
+struct BoxedMessage;
+
 #[derive(::because::Message)]
 enum Message {
     #[message("Unit")]
@@ -59,6 +69,9 @@ fn derives() {
 
     let error = None::<u32>.context(Message::Unit).unwrap_err();
     ::core::assert!(error.source().is_none());
+
+    let error = None::<u32>.context(BoxedMessage).unwrap_err();
+    ::core::assert_eq!(error.to_string(), "Boxed");
 
     #[cfg(feature = "std")]
     {

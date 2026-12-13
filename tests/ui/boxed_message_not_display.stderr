@@ -1,0 +1,11 @@
+error[E0277]: `Message` doesn't implement `std::fmt::Display`
+ --> tests/ui/boxed_message_not_display.rs:6:18
+  |
+6 |     message: Box<Message>,
+  |                  ^^^^^^^ unsatisfied trait bound
+  |
+help: the trait `std::fmt::Display` is not implemented for `Message`
+ --> tests/ui/boxed_message_not_display.rs:9:1
+  |
+9 | struct Message;
+  | ^^^^^^^^^^^^^^

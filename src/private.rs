@@ -2,6 +2,7 @@
 
 use core::error::Error;
 use core::fmt::{self, Write};
+use core::marker::PhantomData;
 use core::ops::Deref;
 
 #[cfg(feature = "alloc")]
@@ -39,6 +40,56 @@ pub trait Message: Sized {
 pub trait Because<E, T>: Message {
     fn because(self, cause: E) -> T;
 }
+
+/// Rejects a message in a box, for a field without `#[error(boxed)]`.
+///
+/// `Check::<T>::new().__check()` relies on how methods are looked up, with
+/// [`Unboxed`] in scope. The method for a box comes first, and has a bound which is
+/// never met. That's on the method, since it would otherwise be skipped. Anything
+/// else leads to the one of the trait.
+///
+/// This doesn't use `Deref` like [`Field`] does, since the compiler would suggest
+/// calling the other method instead.
+pub struct Check<T>(PhantomData<T>);
+
+impl<T> Check<T> {
+    #[inline]
+    #[allow(clippy::new_without_default)]
+    pub fn new() -> Self {
+        Self(PhantomData)
+    }
+}
+
+#[cfg(feature = "alloc")]
+impl<T> Check<Box<T>>
+where
+    T: ?Sized,
+{
+    #[inline]
+    pub fn __check(&self)
+    where
+        Box<T>: Marked,
+    {
+    }
+}
+
+/// A message which isn't in a box.
+pub trait Unboxed {
+    #[inline]
+    fn __check(&self) {}
+}
+
+impl<T> Unboxed for Check<T> {}
+
+/// Never implemented, see [`Check`].
+#[cfg(feature = "alloc")]
+#[diagnostic::on_unimplemented(
+    message = "a message in a box has to be marked with `#[error(boxed)]`",
+    label = "add `#[error(boxed)]` to this field",
+    note = "the error is then made from the message itself, as in `.context(message)`",
+    note = "a trait object can't be taken out of its box, so it has to be a field of the message instead"
+)]
+pub trait Marked {}
 
 /// An enum of sources. Implemented by `derive(Source)`.
 #[diagnostic::on_unimplemented(
