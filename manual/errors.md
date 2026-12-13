@@ -65,7 +65,9 @@ fn check(bytes: &[u8]) -> Result<(), Error> {
 ```
 
 Even without a `source` field, you can still use `.context(message)` on an
-`Option<T>` or convert a `Message` with `From` / `?`.
+`Option<T>` or convert a `Message` with `From` / `?`. The message is then all
+that gets reported, so it should
+[say what is wrong or missing](messages.md#best-practices).
 
 ## Boxing the message
 

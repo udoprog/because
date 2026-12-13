@@ -351,7 +351,9 @@ use self::private::{Because, Message};
 ///
 /// * On [`Result<T, E>`], an `Err(e)` becomes the error's `source`. The
 ///   [`Source`] enum must have a variant that accepts `E`.
-/// * On [`Option<T>`], [`None`] becomes an error with no source.
+/// * On [`Option<T>`], [`None`] becomes an error with no source. The message is
+///   all that gets reported, so it should say what is missing: `"Missing name"`
+///   rather than `"Decoding name"`.
 ///
 /// The returned error type is whichever struct uses `M` as its message field in
 /// `#[derive(because::Error)]`.

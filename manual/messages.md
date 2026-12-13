@@ -51,10 +51,25 @@ the error occurred, and leaves **why it failed** to `Source`.
   phrases (`"Starting server"`, `"Reading {path}"`, `"Decoding header"`) compose
   well when errors reference themselves across layers, without stacking
   repetitive `"Failed to ..."` prefixes at every step.
-* **State the condition directly when there is no source.** When a message is
-  used with `Option::context(...)` or `Error::from(message)` and has no
-  underlying cause, it stands on its own—say what was wrong directly
-  (`"Missing port"`, `"Expected {expected} bytes, got {actual}"`).
+* **State the condition directly when there is no source.** A message used on an
+  `Option` or with `Error::from(message)` has no underlying cause, so it is all
+  that gets reported. Say what was wrong (`"Expected {expected} bytes, got
+  {actual}"`), and for an `Option`, what is missing:
+
+  ```rust
+  port.context(Message::MissingPort)?; // "Missing port"
+  port.context(Message::ParsingPort)?; // "Parsing port", but what went wrong?
+  ```
+
+  To keep the action phrase, give the reason with `ok_or`. This needs a variant
+  in `Source` which holds a `&'static str` and is marked
+  [`#[source(display)]`](sources.md#types-that-dont-implement-error):
+
+  ```rust
+  // With {:#}: "Parsing port: no value"
+  port.ok_or("no value").context(Message::ParsingPort)?;
+  ```
+
 * **Keep the happy path cheap.** Prefer copyable fields or `&'static str` when
   practical; if constructing a message clones or allocates (such as `PathBuf` or
   `String`), attach it with `.with_context(|| ...)` so the work only happens on

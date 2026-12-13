@@ -106,7 +106,9 @@ If `read_port` fails on a missing file:
 
 Notice how each `Message` focuses on **what the library was doing** (including
 inputs like `path` or `port` that the underlying error doesn't carry) rather
-than repeating why it failed. See [Best practices](messages.md#best-practices)
+than repeating why it failed. `Message::MissingPort` is the exception: it is
+used on an `Option`, where there is no source to explain the failure, so the
+message says what is missing. See [Best practices](messages.md#best-practices)
 for more guidance on writing messages.
 
 ## Avoiding work on the happy path
