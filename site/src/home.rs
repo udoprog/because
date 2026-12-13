@@ -6,8 +6,8 @@ use sockel::{Button, ButtonVariant, Cluster, Gap, Stack, TabItem, Tabs};
 use crate::{CRATES_IO, DOCS_RS, class};
 
 const CARGO_ADD: &str = "cargo add because";
-const CARGO_TOML: &str = r#"because = "0.1""#;
-const CARGO_NO_STD: &str = r#"because = { version = "0.1", default-features = false }"#;
+const CARGO_TOML: &str = r#"because = "0.2""#;
+const CARGO_NO_STD: &str = r#"because = { version = "0.2", default-features = false }"#;
 
 /// Colours are custom properties, which `style/_index.scss` sets.
 const HERO_ART: &str = include_str!("../art/hero.svg");

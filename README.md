@@ -119,7 +119,7 @@ Or add it to `Cargo.toml`:
 
 ```toml
 [dependencies]
-because = "0.1"
+because = "0.2"
 ```
 
 Then declare your `Error`, `Message` and `Source` types, import

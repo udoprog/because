@@ -12,7 +12,7 @@
 
 ```toml
 [dependencies]
-because = { version = "0.1", default-features = false, features = ["alloc"] }
+because = { version = "0.2", default-features = false, features = ["alloc"] }
 ```
 
 You get `Option<Box<Source>>`, `core::error::Error`, and everything else in the
@@ -22,7 +22,7 @@ crate except automatic `Path` display.
 
 ```toml
 [dependencies]
-because = { version = "0.1", default-features = false }
+because = { version = "0.2", default-features = false }
 ```
 
 Store the source inline as `Option<Source>` (or omit the `source` field

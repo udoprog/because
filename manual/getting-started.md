@@ -10,7 +10,7 @@ Or in `Cargo.toml`:
 
 ```toml
 [dependencies]
-because = "0.1"
+because = "0.2"
 ```
 
 ## Your first error
