@@ -1,4 +1,4 @@
-error[E0119]: conflicting implementations of trait `because::__private2::Message` for type `Message`
+error[E0119]: conflicting implementations of trait `because::__private3::Message` for type `Message`
  --> tests/ui/shared_message.rs:9:14
   |
 3 |     message: Message,

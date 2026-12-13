@@ -4,13 +4,13 @@ error[E0277]: `Source` can't be used to store the source of an error
  4 |     source: Source,
    |             ^^^^^^ can't store a source
    |
-help: the trait `because::__private2::Slot` is not implemented for `Source`
+help: the trait `because::__private3::Slot` is not implemented for `Source`
   --> tests/ui/bad_source_field.rs:22:1
    |
 22 | enum Source {
    | ^^^^^^^^^^^
    = note: the field has to be `Option<Source>` or `Option<Box<Source>>`, where `Source` is an enum with `#[derive(because::Source)]`
-help: the trait `because::__private2::Slot` is implemented for `Option<S>`
+help: the trait `because::__private3::Slot` is implemented for `Option<S>`
   --> src/private.rs
    |
    | / impl<S> Slot for Option<S>
@@ -24,9 +24,9 @@ error[E0277]: `std::fmt::Error` is not a source
 10 |     source: Option<std::fmt::Error>,
    |             ^^^^^^^^^^^^^^^^^^^^^^^ not a source
    |
-   = help: the trait `because::__private2::Store` is not implemented for `std::fmt::Error`
+   = help: the trait `because::__private3::Store` is not implemented for `std::fmt::Error`
    = note: a source has to be an enum with `#[derive(because::Source)]`, or a `Box` containing one
-help: the following other types implement trait `because::__private2::Store`
+help: the following other types implement trait `because::__private3::Store`
   --> tests/ui/bad_source_field.rs:21:17
    |
 21 |   #[derive(Debug, because::Source)]
@@ -38,5 +38,5 @@ help: the following other types implement trait `because::__private2::Store`
    | | where
    | |     S: Source,
    | |______________^ `Box<S>`
-   = note: required for `Option<std::fmt::Error>` to implement `because::__private2::Slot`
+   = note: required for `Option<std::fmt::Error>` to implement `because::__private3::Slot`
    = note: this error originates in the derive macro `because::Source` (in Nightly builds, run with -Z macro-backtrace for more info)
