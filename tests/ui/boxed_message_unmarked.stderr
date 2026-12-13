@@ -7,10 +7,10 @@ error[E0277]: a message in a box has to be marked with `#[error(boxed)]`
 6 |     message: Box<PlainMessage>,
   |              ^^^ add `#[error(boxed)]` to this field
   |
-  = help: the trait `because::__private3::Marked` is not implemented for `Box<PlainMessage>`
+  = help: the trait `because::__private::Marked` is not implemented for `Box<PlainMessage>`
   = note: the error is then made from the message itself, as in `.context(message)`
   = note: a trait object can't be taken out of its box, so it has to be a field of the message instead
-note: required by a bound in `because::__private3::Check::<Box<T>>::__check`
+note: required by a bound in `because::__private::Check::<Box<T>>::__check`
  --> src/private.rs
   |
   | impl<T> Check<Box<T>>
@@ -30,10 +30,10 @@ error[E0277]: a message in a box has to be marked with `#[error(boxed)]`
 15 |     what: Alias,
    |           ^^^^^ add `#[error(boxed)]` to this field
    |
-   = help: the trait `because::__private3::Marked` is not implemented for `Box<AliasMessage>`
+   = help: the trait `because::__private::Marked` is not implemented for `Box<AliasMessage>`
    = note: the error is then made from the message itself, as in `.context(message)`
    = note: a trait object can't be taken out of its box, so it has to be a field of the message instead
-note: required by a bound in `because::__private3::Check::<Box<T>>::__check`
+note: required by a bound in `because::__private::Check::<Box<T>>::__check`
   --> src/private.rs
    |
    | impl<T> Check<Box<T>>
@@ -53,10 +53,10 @@ error[E0277]: a message in a box has to be marked with `#[error(boxed)]`
 22 |     message: Box<dyn Local>,
    |              ^^^ add `#[error(boxed)]` to this field
    |
-   = help: the trait `because::__private3::Marked` is not implemented for `Box<dyn Local>`
+   = help: the trait `because::__private::Marked` is not implemented for `Box<dyn Local>`
    = note: the error is then made from the message itself, as in `.context(message)`
    = note: a trait object can't be taken out of its box, so it has to be a field of the message instead
-note: required by a bound in `because::__private3::Check::<Box<T>>::__check`
+note: required by a bound in `because::__private::Check::<Box<T>>::__check`
   --> src/private.rs
    |
    | impl<T> Check<Box<T>>

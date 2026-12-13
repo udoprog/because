@@ -13,8 +13,8 @@
 
 #![deny(missing_docs)]
 
-use proc_macro2::{Ident, Punct, Span, TokenStream, TokenTree};
-use quote::{ToTokens, TokenStreamExt, quote};
+use proc_macro2::{Punct, Span, TokenStream, TokenTree};
+use quote::quote;
 use syn::ext::IdentExt;
 use syn::spanned::Spanned;
 use syn::{
@@ -31,18 +31,6 @@ mod format;
 mod message;
 mod placeholder;
 mod source;
-
-/// The module of because that the derives expand to. It's named after the patch
-/// version, so that code which uses it directly breaks with the next release.
-#[allow(non_camel_case_types)]
-struct private;
-
-impl ToTokens for private {
-    fn to_tokens(&self, tokens: &mut TokenStream) {
-        let name = concat!("__private", env!("CARGO_PKG_VERSION_PATCH"));
-        tokens.append(Ident::new(name, Span::call_site()));
-    }
-}
 
 /// Derive the error struct itself. See the [crate documentation] and
 /// [manual](https://udoprog.github.io/because/#/manual/errors) for a walkthrough.

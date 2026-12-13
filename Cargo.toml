@@ -11,7 +11,7 @@ repository = "https://github.com/udoprog/because"
 license = "MIT OR Apache-2.0"
 keywords = ["context", "derive", "error", "no_std"]
 categories = ["no-std", "rust-patterns"]
-include = ["/LICENSE-*", "/README.md", "/build.rs", "/src", "/tests"]
+include = ["/LICENSE-*", "/README.md", "/src", "/tests"]
 
 [lints]
 workspace = true

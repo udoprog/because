@@ -5,7 +5,7 @@ use quote::{ToTokens, quote, quote_spanned};
 use syn::{Attribute, Data, DeriveInput, Fields, Generics, Type};
 
 use super::dummy::{self, Shape};
-use super::{ContextError, Ctxt, private};
+use super::{ContextError, Ctxt};
 
 struct Model<'a> {
     ident: &'a Ident,
@@ -81,9 +81,9 @@ pub(super) fn expand(
     } else {
         let arms = variants.iter().map(|Variant { name, ty, options }| {
             let as_error = match options.kind {
-                Kind::Error => quote!(<#ty as ::because::#private::AsError>::as_error),
-                Kind::Debug => quote!(::because::#private::debug::<#ty>),
-                Kind::Display => quote!(::because::#private::display::<#ty>),
+                Kind::Error => quote!(<#ty as ::because::__private::AsError>::as_error),
+                Kind::Debug => quote!(::because::__private::debug::<#ty>),
+                Kind::Display => quote!(::because::__private::display::<#ty>),
             };
 
             quote!(Self::#name(#error) => #as_error(#error),)
@@ -96,7 +96,7 @@ pub(super) fn expand(
         #(#froms)*
 
         #[automatically_derived]
-        impl ::because::#private::Source for #ident {
+        impl ::because::__private::Source for #ident {
             #[inline]
             #[allow(deprecated)]
             fn as_error(&self) -> &(dyn ::core::error::Error + 'static) {
@@ -105,7 +105,7 @@ pub(super) fn expand(
         }
 
         #[automatically_derived]
-        impl ::because::#private::Store for #ident {
+        impl ::because::__private::Store for #ident {
             type Source = Self;
 
             #[inline]
@@ -135,7 +135,7 @@ fn expand_dummy(model: &Model<'_>, tokens: &mut TokenStream) {
     tokens.extend(dummy::implement(
         Span::call_site(),
         generics,
-        quote!(::because::#private::Source for #ident #ty_generics),
+        quote!(::because::__private::Source for #ident #ty_generics),
         quote!(Self: ::core::marker::Sized + 'static),
         quote! {
             fn as_error(&self) -> &(dyn ::core::error::Error + 'static) {
@@ -147,7 +147,7 @@ fn expand_dummy(model: &Model<'_>, tokens: &mut TokenStream) {
     tokens.extend(dummy::implement(
         Span::call_site(),
         generics,
-        quote!(::because::#private::Store for #ident #ty_generics),
+        quote!(::because::__private::Store for #ident #ty_generics),
         quote!(Self: ::core::marker::Sized + 'static),
         quote! {
             type Source = Self;

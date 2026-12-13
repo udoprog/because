@@ -336,7 +336,10 @@ extern crate std;
 #[allow(missing_docs)]
 mod private;
 
-include!(concat!(env!("OUT_DIR"), "/private.rs"));
+#[doc(hidden)]
+pub mod __private {
+    pub use crate::private::*;
+}
 
 #[doc(inline)]
 pub use because_macros::{Error, Message, Source};

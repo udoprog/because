@@ -14,12 +14,12 @@ help: the trait `From<ParseIntError>` is not implemented for `Source`
 15 |     Fmt(std::fmt::Error),
    |         ^^^
    = help: for that trait implementation, expected `std::fmt::Error`, found `ParseIntError`
-   = note: required for `Option<Box<Source>>` to implement `because::__private3::Fill<ParseIntError>`
-note: required for `Message` to implement `because::__private3::Because<ParseIntError, Error>`
+   = note: required for `Option<Box<Source>>` to implement `because::__private::Fill<ParseIntError>`
+note: required for `Message` to implement `because::__private::Because<ParseIntError, Error>`
   --> tests/ui/unsupported_source.rs:5:14
    |
  3 | #[derive(because::Error)]
-   |          -------------- type parameter would need to implement `because::__private3::Because<ParseIntError, Error>`
+   |          -------------- type parameter would need to implement `because::__private::Because<ParseIntError, Error>`
  4 | struct Error {
  5 |     message: Message,
    |              ^^^^^^^

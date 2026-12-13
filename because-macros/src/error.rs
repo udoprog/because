@@ -9,7 +9,7 @@ use syn::{
     Meta, PathArguments, Type, TypeParam,
 };
 
-use super::{ContextError, Ctxt, dummy, private};
+use super::{ContextError, Ctxt, dummy};
 
 struct Model<'a> {
     ident: &'a Ident,
@@ -86,7 +86,7 @@ pub(super) fn expand(
             },
             Role::Message => quote!(#name: #from),
             Role::Source => {
-                quote_spanned!(span=> #name: <#ty as ::because::#private::Slot>::empty())
+                quote_spanned!(span=> #name: <#ty as ::because::__private::Slot>::empty())
             }
             Role::Other => {
                 quote_spanned!(span=> #name: <#ty as ::core::default::Default>::default())
@@ -102,7 +102,7 @@ pub(super) fn expand(
         match role {
             // This is what the error displays as too. Using that means that the
             // type is only reported once if it can't be displayed.
-            Role::Message => quote!(.field(#string, &::because::#private::Quoted(self))),
+            Role::Message => quote!(.field(#string, &::because::__private::Quoted(self))),
             Role::Source | Role::Other => quote_spanned!(span=> .field(#string, &self.#name)),
         }
     });
@@ -114,14 +114,14 @@ pub(super) fn expand(
 
         quote! {
             #[automatically_derived]
-            impl<#param> ::because::#private::Because<#param, #ident> for #message_ty
+            impl<#param> ::because::__private::Because<#param, #ident> for #message_ty
             where
-                #source_ty: ::because::#private::Fill<#param>,
+                #source_ty: ::because::__private::Fill<#param>,
             {
                 #[inline]
                 fn because(self, #cause: #param) -> #ident {
                     let mut #error = <#ident as ::core::convert::From<#message_ty>>::from(self);
-                    #error.#source = ::because::#private::Fill::fill(#cause);
+                    #error.#source = ::because::__private::Fill::fill(#cause);
                     #error
                 }
             }
@@ -132,13 +132,13 @@ pub(super) fn expand(
         quote! {
             #[inline]
             fn source(&self) -> ::core::option::Option<&(dyn ::core::error::Error + 'static)> {
-                <#source_ty as ::because::#private::Slot>::source(&self.#source)
+                <#source_ty as ::because::__private::Slot>::source(&self.#source)
             }
         }
     });
 
     let message_impl = quote_spanned! {super::located_at(message_ty)=>
-        impl ::because::#private::Message for #message_ty {
+        impl ::because::__private::Message for #message_ty {
             type Error = #ident;
 
             #[inline]
@@ -151,8 +151,8 @@ pub(super) fn expand(
     let check = (!is_boxed).then(|| {
         quote_spanned! {message_span=>
             {
-                use ::because::#private::Unboxed as _;
-                ::because::#private::Check::<#field_ty>::new().__check();
+                use ::because::__private::Unboxed as _;
+                ::because::__private::Check::<#field_ty>::new().__check();
             }
         }
     });
@@ -185,7 +185,7 @@ pub(super) fn expand(
             #[inline]
             fn fmt(&self, #f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
                 if #f.alternate() {
-                    return ::because::#private::chain(self, #f);
+                    return ::because::__private::chain(self, #f);
                 }
 
                 #display
@@ -249,7 +249,7 @@ fn expand_dummy(model: &Model<'_>, tokens: &mut TokenStream) {
     tokens.extend(dummy::implement(
         span,
         generics,
-        quote_spanned!(span=> ::because::#private::Message for #message_ty),
+        quote_spanned!(span=> ::because::__private::Message for #message_ty),
         // Type parameters can be `?Sized`.
         quote_spanned! {span=>
             Self: ::core::marker::Sized,
@@ -278,7 +278,7 @@ fn expand_dummy(model: &Model<'_>, tokens: &mut TokenStream) {
     } = generics;
 
     let param = type_param(quote!(#ident #message_ty #source_ty #params #where_clause));
-    let fill = source_ty.map(|ty| quote!(#ty: ::because::#private::Fill<#param>,));
+    let fill = source_ty.map(|ty| quote!(#ty: ::because::__private::Fill<#param>,));
 
     let mut generics = Generics::clone(generics);
     let type_param = TypeParam::from(param.clone());
@@ -287,7 +287,7 @@ fn expand_dummy(model: &Model<'_>, tokens: &mut TokenStream) {
     tokens.extend(dummy::implement(
         Span::call_site(),
         &generics,
-        quote!(::because::#private::Because<#param, #ident #ty_generics> for #message_ty),
+        quote!(::because::__private::Because<#param, #ident #ty_generics> for #message_ty),
         quote! {
             Self: ::core::marker::Sized,
             #ident #ty_generics: ::core::marker::Sized,
