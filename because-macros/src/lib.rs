@@ -67,6 +67,10 @@ impl ToTokens for private {
 /// type determines which error `.context()` returns, a message type can belong
 /// to at most one error struct.
 ///
+/// `{}` displays only the message. `{:#}` displays the message and then every
+/// cause, separated by `: `, like `anyhow` does. Each of them is formatted with
+/// `{}`.
+///
 /// # Examples
 ///
 /// The fields are found by their names:
@@ -103,6 +107,36 @@ impl ToTokens for private {
 /// let error = port("http").unwrap_err();
 /// assert_eq!(error.to_string(), "Parsing port");
 /// assert_eq!(error.source().unwrap().to_string(), "invalid digit found in string");
+/// ```
+///
+/// The causes are displayed with `{:#}`:
+///
+/// ```
+/// # use std::num::ParseIntError;
+/// #
+/// # use because::Context;
+/// #
+/// # #[derive(because::Error)]
+/// # struct Error {
+/// #     message: Message,
+/// #     source: Option<Source>,
+/// # }
+/// #
+/// # #[derive(because::Message)]
+/// # #[message("Parsing port")]
+/// # struct Message;
+/// #
+/// # #[derive(Debug, because::Source)]
+/// # enum Source {
+/// #     ParseInt(ParseIntError),
+/// # }
+/// #
+/// let error = "http".parse::<u16>().context(Message).unwrap_err();
+/// assert_eq!(format!("{error}"), "Parsing port");
+/// assert_eq!(format!("{error:#}"), "Parsing port: invalid digit found in string");
+///
+/// let error = Error::from(Message);
+/// assert_eq!(format!("{error:#}"), "Parsing port");
 /// ```
 ///
 /// Boxing the source keeps the error small, and requires the `alloc` feature.

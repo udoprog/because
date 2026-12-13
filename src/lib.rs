@@ -219,7 +219,13 @@
 //! let inner = error.source().unwrap();
 //! assert_eq!(inner.to_string(), "Reading does/not/exist");
 //! assert!(inner.source().unwrap().is::<io::Error>());
+//!
+//! let chain = format!("{error:#}");
+//! assert!(chain.starts_with("Starting server: Reading does/not/exist: "));
 //! ```
+//!
+//! As with [`anyhow`], `{:#}` prints the message and every cause, separated by
+//! `: `. `{}` only prints the message.
 //!
 //! <br>
 //!

@@ -148,6 +148,10 @@ pub(super) fn expand(
         impl ::core::fmt::Display for #ident {
             #[inline]
             fn fmt(&self, #f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                if #f.alternate() {
+                    return ::because::#private::chain(self, #f);
+                }
+
                 <#message_ty as ::core::fmt::Display>::fmt(&self.#message, #f)
             }
         }

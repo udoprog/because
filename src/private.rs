@@ -207,6 +207,23 @@ adapter! {
     DisplayError, display, Display
 }
 
+/// Displays an error followed by its causes, for `{:#}`.
+///
+/// Everything is formatted with `{}`: an error which shows its own causes for
+/// `{:#}` would otherwise repeat them.
+pub fn chain(error: &dyn Error, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    write!(f, "{error}")?;
+
+    let mut source = error.source();
+
+    while let Some(cause) = source {
+        write!(f, ": {cause}")?;
+        source = cause.source();
+    }
+
+    Ok(())
+}
+
 /// A field which is displayed by a message.
 ///
 /// `*Field::new(field).__as_display()` is the field itself, unless it's a path.

@@ -549,6 +549,77 @@ fn nested() {
 }
 
 #[test]
+fn alternate() {
+    let error = "x".parse::<u32>().context(Message::Unit).unwrap_err();
+    assert_eq!(format!("{error:#}"), "Unit: invalid digit found in string");
+    assert_eq!(format!("{error}"), "Unit");
+
+    let error = fail(Opaque("a")).context(Message::Unit).unwrap_err();
+    assert_eq!(format!("{error:#}"), "Unit: Opaque(\"a\")");
+
+    let error = fail(String::from("text"))
+        .context(Message::Unit)
+        .unwrap_err();
+    assert_eq!(format!("{error:#}"), "Unit: text");
+
+    let error = Error::from(Message::Unit);
+    assert_eq!(format!("{error:#}"), "Unit");
+}
+
+#[test]
+#[cfg(feature = "alloc")]
+fn alternate_nested() {
+    let error = "x".parse::<u32>().context(Message::Tuple("a", 1));
+    let error = error.context(Message::Unit);
+    let error = error.context(Message::Escaped).unwrap_err();
+    assert_eq!(
+        format!("{error:#}"),
+        "{escaped}: Unit: Tuple \"a\" 1: invalid digit found in string"
+    );
+    assert_eq!(format!("{error}"), "{escaped}");
+}
+
+/// Only `{:#}` changes how the message and the causes are formatted.
+#[test]
+fn alternate_with_custom_display() {
+    struct Custom(&'static str);
+
+    impl fmt::Display for Custom {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            if f.alternate() {
+                f.write_str("alternate ")?;
+            }
+
+            f.pad(self.0)
+        }
+    }
+
+    #[derive(because::Error)]
+    struct Error {
+        message: Custom,
+        source: Option<Source>,
+    }
+
+    #[derive(because::Source)]
+    enum Source {
+        #[source(display)]
+        Custom(Custom),
+    }
+
+    impl fmt::Debug for Source {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("Source")
+        }
+    }
+
+    let error = fail(Custom("cause")).context(Custom("message"));
+    let error = error.unwrap_err();
+    assert_eq!(format!("{error:#}"), "message: cause");
+    assert_eq!(format!("{error}"), "message");
+    assert_eq!(format!("{error:>9}|{error:.4}"), "  message|mess");
+}
+
+#[test]
 fn option() {
     assert_eq!(Some(1).context(Message::Unit).unwrap(), 1);
     let error = None::<u32>.context(Message::Unit).unwrap_err();
@@ -902,6 +973,7 @@ fn without_source_field() {
 
     let error = None::<u32>.context(Message).unwrap_err();
     assert_eq!(error.to_string(), "Failed");
+    assert_eq!(format!("{error:#}"), "Failed");
     assert!(error.source().is_none());
     assert_eq!(format!("{error:?}"), "Error { message: \"Failed\" }");
 

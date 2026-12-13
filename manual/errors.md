@@ -15,7 +15,8 @@ pub struct Error {
 
 For your struct, `#[derive(because::Error)]` generates:
 
-* `core::fmt::Display` — delegates to the `message` field.
+* `core::fmt::Display` — delegates to the `message` field. With `{:#}`, every cause
+  follows the message, separated by `: `.
 * `core::fmt::Debug` — formats the struct using the message's `Display` output
   (quoted as a string) along with any other fields, so `Message` does not even
   need to derive `Debug`.

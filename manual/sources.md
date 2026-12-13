@@ -115,7 +115,16 @@ fn load_app(path: &Path) -> Result<App, Error> {
 ```
 
 Walking `.source()` yields `"Loading app"` → `"Reading config.toml"` →
-`"No such file or directory"`.
+`"No such file or directory"`. Formatting the error with `{:#}` prints all of
+them, like `anyhow` does, while `{}` only prints the message:
+
+```rust
+println!("{error}");
+// Loading app
+
+println!("{error:#}");
+// Loading app: Reading config.toml: No such file or directory (os error 2)
+```
 
 ## Constraints
 
