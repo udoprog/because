@@ -7,11 +7,15 @@ rust-version = "1.85"
 description = "Errors that know what failed, and why."
 documentation = "https://docs.rs/because"
 readme = "README.md"
+homepage = "https://udoprog.github.io/because/"
 repository = "https://github.com/udoprog/because"
 license = "MIT OR Apache-2.0"
 keywords = ["context", "derive", "error", "no_std"]
 categories = ["no-std", "rust-patterns"]
 include = ["/LICENSE-*", "/README.md", "/src", "/tests"]
+
+[package.metadata.docs.rs]
+all-features = true
 
 [lints]
 workspace = true
@@ -26,9 +30,6 @@ because-macros = { version = "=0.2.1", path = "because-macros" }
 
 [dev-dependencies]
 trybuild = "1.0.116"
-
-[package.metadata.docs.rs]
-all-features = true
 
 [workspace]
 members = ["because-macros"]
