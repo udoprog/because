@@ -188,7 +188,7 @@ where
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not an error",
     label = "doesn't implement `Error`",
-    note = "use `#[source(debug)]` or `#[source(display)]` on the variant to report it using `Debug` or `Display` instead"
+    note = "use `#[source(deref)]` on the variant if it dereferences to a `dyn Error`, or `#[source(debug)]` or `#[source(display)]` to report it using `Debug` or `Display` instead"
 )]
 pub trait AsError<K> {
     fn as_error(&self) -> &(dyn Error + 'static);
@@ -229,6 +229,48 @@ macro_rules! boxed {
 
 #[cfg(feature = "alloc")]
 boxed!(dyn Error, dyn Error + Send, dyn Error + Send + Sync);
+
+/// A cause with `#[source(deref)]`, which dereferences to a `dyn Error`.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` doesn't dereference to a `dyn Error`",
+    label = "doesn't dereference to a `dyn Error`",
+    note = "with `#[source(deref)]`, the type has to implement `Deref` to `dyn Error`, `dyn Error + Send` or `dyn Error + Send + Sync`"
+)]
+pub trait DerefError {
+    fn as_error(&self) -> &(dyn Error + 'static);
+}
+
+#[diagnostic::do_not_recommend]
+impl<T> DerefError for T
+where
+    T: Deref,
+    T::Target: DynError,
+{
+    #[inline]
+    fn as_error(&self) -> &(dyn Error + 'static) {
+        self.deref().as_dyn_error()
+    }
+}
+
+/// A `dyn Error`, which can be upcast to one without auto traits.
+pub trait DynError {
+    fn as_dyn_error(&self) -> &(dyn Error + 'static);
+}
+
+macro_rules! dyn_error {
+    ($($ty:ty),* $(,)?) => {
+        $(
+            impl DynError for $ty {
+                #[inline]
+                fn as_dyn_error(&self) -> &(dyn Error + 'static) {
+                    self
+                }
+            }
+        )*
+    };
+}
+
+dyn_error!(dyn Error, dyn Error + Send, dyn Error + Send + Sync);
 
 macro_rules! adapter {
     ($(#[$meta:meta])* $name:ident, $as:ident, $trait:ident) => {

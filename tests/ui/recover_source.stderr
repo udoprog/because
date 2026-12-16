@@ -4,19 +4,19 @@ error: `Read` has the same type, so one of them has to be marked with #[source(n
 23 |     Write(io::Error),
    |     ^^^^^^^^^^^^^^^^
 
-error: expected one of `debug`, `display`, or `no_from`
+error: expected one of `debug`, `display`, `deref`, or `no_from`
   --> tests/ui/recover_source.rs:25:14
    |
 25 |     #[source(nofrom)]
    |              ^^^^^^
 
-error: only one of `debug` and `display` can be used
+error: only one of `debug`, `display` and `deref` can be used
   --> tests/ui/recover_source.rs:27:21
    |
 27 |     #[source(debug, display)]
    |                     ^^^^^^^
 
-error: expected one of `debug`, `display`, or `no_from`
+error: expected one of `debug`, `display`, `deref`, or `no_from`
   --> tests/ui/recover_source.rs:29:14
    |
 29 |     #[source(dbg)]

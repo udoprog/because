@@ -28,13 +28,13 @@ error: a source variant must have exactly one unnamed field
 14 |     Two(u32, u32),
    |     ^^^
 
-error: expected one of `debug`, `display`, or `no_from`
+error: expected one of `debug`, `display`, `deref`, or `no_from`
   --> tests/ui/attributes.rs:15:14
    |
 15 |     #[source(other)]
    |              ^^^^^
 
-error: only one of `debug` and `display` can be used
+error: only one of `debug`, `display` and `deref` can be used
   --> tests/ui/attributes.rs:17:21
    |
 17 |     #[source(debug, display)]

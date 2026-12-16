@@ -52,56 +52,74 @@ error: this option has already been given
 20 |     #[source(no_from)]
    |              ^^^^^^^
 
-error: only one of `debug` and `display` can be used
+error: only one of `debug`, `display` and `deref` can be used
   --> tests/ui/source_options.rs:22:23
    |
 22 |     #[source(display, debug)]
    |                       ^^^^^
 
-error: expected one of `debug`, `display`, or `no_from`
-  --> tests/ui/source_options.rs:24:14
+error: only one of `debug`, `display` and `deref` can be used
+  --> tests/ui/source_options.rs:24:21
    |
-24 |     #[source(debug = true, no_from(Error), "display", std::debug, debug display)]
+24 |     #[source(deref, display)]
+   |                     ^^^^^^^
+
+error: only one of `debug`, `display` and `deref` can be used
+  --> tests/ui/source_options.rs:27:14
+   |
+27 |     #[source(deref)]
+   |              ^^^^^
+
+error: this option has already been given
+  --> tests/ui/source_options.rs:29:21
+   |
+29 |     #[source(deref, deref)]
+   |                     ^^^^^
+
+error: expected one of `debug`, `display`, `deref`, or `no_from`
+  --> tests/ui/source_options.rs:31:14
+   |
+31 |     #[source(debug = true, no_from(Error), "display", std::debug, debug display)]
    |              ^^^^^^^^^^^^
 
-error: expected one of `debug`, `display`, or `no_from`
-  --> tests/ui/source_options.rs:24:28
+error: expected one of `debug`, `display`, `deref`, or `no_from`
+  --> tests/ui/source_options.rs:31:28
    |
-24 |     #[source(debug = true, no_from(Error), "display", std::debug, debug display)]
+31 |     #[source(debug = true, no_from(Error), "display", std::debug, debug display)]
    |                            ^^^^^^^^^^^^^^
 
-error: expected one of `debug`, `display`, or `no_from`
-  --> tests/ui/source_options.rs:24:44
+error: expected one of `debug`, `display`, `deref`, or `no_from`
+  --> tests/ui/source_options.rs:31:44
    |
-24 |     #[source(debug = true, no_from(Error), "display", std::debug, debug display)]
+31 |     #[source(debug = true, no_from(Error), "display", std::debug, debug display)]
    |                                            ^^^^^^^^^
 
-error: expected one of `debug`, `display`, or `no_from`
-  --> tests/ui/source_options.rs:24:55
+error: expected one of `debug`, `display`, `deref`, or `no_from`
+  --> tests/ui/source_options.rs:31:55
    |
-24 |     #[source(debug = true, no_from(Error), "display", std::debug, debug display)]
+31 |     #[source(debug = true, no_from(Error), "display", std::debug, debug display)]
    |                                                       ^^^^^^^^^^
 
-error: expected one of `debug`, `display`, or `no_from`
-  --> tests/ui/source_options.rs:24:67
+error: expected one of `debug`, `display`, `deref`, or `no_from`
+  --> tests/ui/source_options.rs:31:67
    |
-24 |     #[source(debug = true, no_from(Error), "display", std::debug, debug display)]
+31 |     #[source(debug = true, no_from(Error), "display", std::debug, debug display)]
    |                                                                   ^^^^^^^^^^^^^
 
-error: expected one of `debug`, `display`, or `no_from`
-  --> tests/ui/source_options.rs:26:14
+error: expected one of `debug`, `display`, `deref`, or `no_from`
+  --> tests/ui/source_options.rs:33:14
    |
-26 |     #[source(,)]
+33 |     #[source(,)]
    |              ^
 
-error: expected one of `debug`, `display`, or `no_from`
-  --> tests/ui/source_options.rs:28:20
+error: expected one of `debug`, `display`, `deref`, or `no_from`
+  --> tests/ui/source_options.rs:35:20
    |
-28 |     #[source(debug,, no_from)]
+35 |     #[source(debug,, no_from)]
    |                    ^
 
-error: expected one of `debug`, `display`, or `no_from`
-  --> tests/ui/source_options.rs:30:16
+error: expected one of `debug`, `display`, `deref`, or `no_from`
+  --> tests/ui/source_options.rs:37:16
    |
-30 |     #[r#source(debug(a, b))]
+37 |     #[r#source(debug(a, b))]
    |                ^^^^^^^^^^^

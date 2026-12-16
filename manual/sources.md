@@ -74,6 +74,26 @@ When `error.source()` is called, `because` wraps the reference in a transparent
 adapter implementing `core::error::Error`, so `source.to_string()` prints
 `"Code(42)"` or the `String` contents without allocating.
 
+## Types that dereference to an error
+
+Some error types, such as `anyhow::Error` and `eyre::Report`, don't implement
+`Error` themselves, but dereference to a `dyn Error`. With `#[source(display)]`
+only their outermost message would be reported. Mark the variant with
+`#[source(deref)]` instead:
+
+```rust
+#[derive(Debug, because::Source)]
+enum Source {
+    #[source(deref)]
+    Other(anyhow::Error),
+}
+```
+
+`Error::source()` returns the error it dereferences to, so it can be downcast,
+and its causes are part of the chain shown by `{:#}`. The type has to implement
+`Deref` with a `Target` of `dyn Error`, `dyn Error + Send` or
+`dyn Error + Send + Sync`.
+
 ## Multiple variants of the same type
 
 If two variants wrap the same type, implementing `From` for both would conflict.
@@ -96,7 +116,7 @@ To pick `Source::Runtime`, map it explicitly first:
 let error = result.map_err(Source::Runtime).context(Message::Running)?;
 ```
 
-`no_from` can be combined with `debug` or `display` in one attribute
+`no_from` can be combined with `debug`, `display` or `deref` in one attribute
 (`#[source(display, no_from)]`) or across two attributes.
 
 ## Nested errors

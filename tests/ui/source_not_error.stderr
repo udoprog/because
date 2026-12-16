@@ -5,7 +5,7 @@ error[E0277]: `String` is not an error
    |          ^^^^^^ doesn't implement `Error`
    |
    = help: the trait `because::__private::AsError<because::__private::IsError>` is not implemented for `String`
-   = note: use `#[source(debug)]` or `#[source(display)]` on the variant to report it using `Debug` or `Display` instead
+   = note: use `#[source(deref)]` on the variant if it dereferences to a `dyn Error`, or `#[source(debug)]` or `#[source(display)]` to report it using `Debug` or `Display` instead
 
 error[E0277]: `Vec<u8>` is not an error
   --> tests/ui/source_not_error.rs:16:10
@@ -14,7 +14,7 @@ error[E0277]: `Vec<u8>` is not an error
    |          ^^^^^^^^^^^^^^^^^ doesn't implement `Error`
    |
    = help: the trait `because::__private::AsError<because::__private::IsError>` is not implemented for `Vec<u8>`
-   = note: use `#[source(debug)]` or `#[source(display)]` on the variant to report it using `Debug` or `Display` instead
+   = note: use `#[source(deref)]` on the variant if it dereferences to a `dyn Error`, or `#[source(debug)]` or `#[source(display)]` to report it using `Debug` or `Display` instead
 
 error[E0277]: `Box<dyn std::error::Error + Sync>` is not an error
   --> tests/ui/source_not_error.rs:17:10
@@ -23,7 +23,7 @@ error[E0277]: `Box<dyn std::error::Error + Sync>` is not an error
    |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ doesn't implement `Error`
    |
    = help: the trait `because::__private::AsError<because::__private::IsError>` is not implemented for `Box<dyn std::error::Error + Sync>`
-   = note: use `#[source(debug)]` or `#[source(display)]` on the variant to report it using `Debug` or `Display` instead
+   = note: use `#[source(deref)]` on the variant if it dereferences to a `dyn Error`, or `#[source(debug)]` or `#[source(display)]` to report it using `Debug` or `Display` instead
 
 error[E0277]: `Opaque` doesn't implement `Debug`
   --> tests/ui/source_not_error.rs:19:11
@@ -67,3 +67,30 @@ note: required by a bound in `because::__private::display`
    | | }
    | |_- in this macro invocation
    = note: this error originates in the macro `adapter` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `PathBuf` doesn't dereference to a `dyn Error`
+  --> tests/ui/source_not_error.rs:23:15
+   |
+23 |     DerefPath(std::path::PathBuf),
+   |               ^^^^^^^^^^^^^^^^^^ doesn't dereference to a `dyn Error`
+   |
+   = help: the trait `because::__private::DerefError` is not implemented for `PathBuf`
+   = note: with `#[source(deref)]`, the type has to implement `Deref` to `dyn Error`, `dyn Error + Send` or `dyn Error + Send + Sync`
+
+error[E0277]: `Box<std::fmt::Error>` doesn't dereference to a `dyn Error`
+  --> tests/ui/source_not_error.rs:25:16
+   |
+25 |     DerefError(Box<std::fmt::Error>),
+   |                ^^^^^^^^^^^^^^^^^^^^ doesn't dereference to a `dyn Error`
+   |
+   = help: the trait `because::__private::DerefError` is not implemented for `Box<std::fmt::Error>`
+   = note: with `#[source(deref)]`, the type has to implement `Deref` to `dyn Error`, `dyn Error + Send` or `dyn Error + Send + Sync`
+
+error[E0277]: `std::fmt::Error` doesn't dereference to a `dyn Error`
+  --> tests/ui/source_not_error.rs:27:13
+   |
+27 |     NoDeref(std::fmt::Error),
+   |             ^^^^^^^^^^^^^^^ doesn't dereference to a `dyn Error`
+   |
+   = help: the trait `because::__private::DerefError` is not implemented for `std::fmt::Error`
+   = note: with `#[source(deref)]`, the type has to implement `Deref` to `dyn Error`, `dyn Error + Send` or `dyn Error + Send + Sync`

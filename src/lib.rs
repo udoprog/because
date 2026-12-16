@@ -313,6 +313,10 @@
 //! assert_eq!(source.to_string(), "Code(42)");
 //! ```
 //!
+//! A type which dereferences to a `dyn Error` without implementing `Error`,
+//! such as `anyhow::Error`, uses `#[source(deref)]` instead, which keeps its
+//! causes. See [`Source`] for an example.
+//!
 //! <br>
 //!
 //! ## Features

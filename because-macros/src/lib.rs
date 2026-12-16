@@ -549,12 +549,17 @@ pub fn derive_message(input: proc_macro::TokenStream) -> proc_macro::TokenStream
 ///
 /// * `#[source(debug)]` reports the value via `Debug`.
 /// * `#[source(display)]` reports the value via `Display`.
+/// * `#[source(deref)]` reports the error the value dereferences to, which is
+///   `dyn Error`, also with `+ Send` or `+ Send + Sync`. This is for types like
+///   `anyhow::Error` and `eyre::Report`, which don't implement `Error`
+///   themselves.
 /// * `#[source(no_from)]` skips generating `From`, allowing multiple variants
 ///   with the same inner type.
 ///
-/// `no_from` can be combined with `debug` or `display` in one attribute
-/// (`#[source(debug, no_from)]`) or across separate attributes. Each option can
-/// appear at most once per variant.
+/// `no_from` can be combined with `debug`, `display` or `deref` in one attribute
+/// (`#[source(debug, no_from)]`) or across separate attributes. Only one of
+/// `debug`, `display` and `deref` can be used, and each option can appear at
+/// most once per variant.
 ///
 /// A type written as a qualified path which is resolved by an `impl` in another
 /// crate, such as `<u8 as core::str::FromStr>::Err`, fails with E0119, a
@@ -681,6 +686,79 @@ pub fn derive_message(input: proc_macro::TokenStream) -> proc_macro::TokenStream
 /// let text = String::from("device is busy");
 /// let error = Err::<(), _>(text).context(Message).unwrap_err();
 /// assert_eq!(error.source().unwrap().to_string(), "device is busy");
+/// ```
+///
+/// A type which dereferences to a `dyn Error` uses `deref`. [`Error::source`]
+/// returns the error it dereferences to, so its causes are kept, where
+/// `display` would only report the outermost message:
+///
+/// ```
+/// use std::error::Error as _;
+/// use std::num::ParseIntError;
+/// use std::ops::Deref;
+///
+/// use because::Context;
+///
+/// #[derive(because::Error)]
+/// struct Error {
+///     message: Message,
+///     source: Option<Source>,
+/// }
+///
+/// #[derive(because::Message)]
+/// #[message("Loading config")]
+/// struct Message;
+///
+/// /// Like `anyhow::Error`, which doesn't implement `Error` itself.
+/// #[derive(Debug)]
+/// struct Report(Box<dyn std::error::Error + Send + Sync>);
+///
+/// impl Deref for Report {
+///     type Target = dyn std::error::Error + Send + Sync;
+///
+///     fn deref(&self) -> &Self::Target {
+///         &*self.0
+///     }
+/// }
+///
+/// #[derive(because::Error)]
+/// struct ParseError {
+///     message: ParseMessage,
+///     source: Option<ParseSource>,
+/// }
+///
+/// #[derive(because::Message)]
+/// #[message("Parsing port")]
+/// struct ParseMessage;
+///
+/// #[derive(Debug, because::Source)]
+/// enum ParseSource {
+///     Int(ParseIntError),
+/// }
+///
+/// #[derive(Debug, because::Source)]
+/// enum Source {
+///     #[source(deref)]
+///     Report(Report),
+/// }
+///
+/// fn port(text: &str) -> Result<u16, Report> {
+///     let port = text.parse().context(ParseMessage);
+///     port.map_err(|error| Report(Box::new(error)))
+/// }
+///
+/// fn load(text: &str) -> Result<u16, Error> {
+///     port(text).context(Message)
+/// }
+///
+/// assert_eq!(load("8080").unwrap(), 8080);
+///
+/// let error = load("http").unwrap_err();
+/// assert!(error.source().unwrap().is::<ParseError>());
+/// assert_eq!(
+///     format!("{error:#}"),
+///     "Loading config: Parsing port: invalid digit found in string"
+/// );
 /// ```
 ///
 /// A variant without `From` is picked by hand:

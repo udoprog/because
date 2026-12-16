@@ -39,6 +39,7 @@ enum Kind {
     Error,
     Debug,
     Display,
+    Deref,
 }
 
 pub(super) fn expand(
@@ -84,6 +85,7 @@ pub(super) fn expand(
                 Kind::Error => quote!(<#ty as ::because::__private::AsError<_>>::as_error),
                 Kind::Debug => quote!(::because::__private::debug::<#ty>),
                 Kind::Display => quote!(::because::__private::display::<#ty>),
+                Kind::Deref => quote!(<#ty as ::because::__private::DerefError>::as_error),
             };
 
             quote!(Self::#name(#error) => #as_error(#error),)
@@ -291,10 +293,11 @@ fn parse_variant<'a>(cx: &Ctxt, variant: &'a syn::Variant) -> Result<Variant<'a>
 
 /// Parse the options in all of the `#[source(..)]` attributes on a variant.
 fn parse_options(cx: &Ctxt, attrs: &[Attribute]) -> Options {
-    const EXPECTED: &str = "expected one of `debug`, `display`, or `no_from`";
+    const EXPECTED: &str = "expected one of `debug`, `display`, `deref`, or `no_from`";
 
     let mut debug = false;
     let mut display = false;
+    let mut deref = false;
     let mut no_from = false;
     let mut is_clear = true;
 
@@ -316,8 +319,9 @@ fn parse_options(cx: &Ctxt, attrs: &[Attribute]) -> Options {
             let name = syn::parse2::<Ident>(option.clone()).map(|ident| ident.to_string());
 
             let (seen, other) = match name.as_deref() {
-                Ok("debug") => (&mut debug, display),
-                Ok("display") => (&mut display, debug),
+                Ok("debug") => (&mut debug, display || deref),
+                Ok("display") => (&mut display, debug || deref),
+                Ok("deref") => (&mut deref, debug || display),
                 Ok("no_from") => (&mut no_from, false),
                 _ => {
                     cx.error(option, EXPECTED);
@@ -329,7 +333,10 @@ fn parse_options(cx: &Ctxt, attrs: &[Attribute]) -> Options {
             if *seen {
                 cx.error(option, "this option has already been given");
             } else if other {
-                cx.error(option, "only one of `debug` and `display` can be used");
+                cx.error(
+                    option,
+                    "only one of `debug`, `display` and `deref` can be used",
+                );
             }
 
             *seen = true;
@@ -337,9 +344,10 @@ fn parse_options(cx: &Ctxt, attrs: &[Attribute]) -> Options {
     }
 
     Options {
-        kind: match (debug, display) {
-            (true, _) => Kind::Debug,
-            (_, true) => Kind::Display,
+        kind: match (debug, display, deref) {
+            (true, _, _) => Kind::Debug,
+            (_, true, _) => Kind::Display,
+            (_, _, true) => Kind::Deref,
             _ => Kind::Error,
         },
         from: match (no_from, is_clear) {

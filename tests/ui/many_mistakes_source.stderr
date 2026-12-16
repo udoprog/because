@@ -35,19 +35,19 @@ error: expected options in parentheses, as in #[source(debug)]
 9 |     #[source]
   |     ^^^^^^^^^
 
-error: expected one of `debug`, `display`, or `no_from`
+error: expected one of `debug`, `display`, `deref`, or `no_from`
   --> tests/ui/many_mistakes_source.rs:10:14
    |
 10 |     #[source(other, debug, "text", display)]
    |              ^^^^^
 
-error: expected one of `debug`, `display`, or `no_from`
+error: expected one of `debug`, `display`, `deref`, or `no_from`
   --> tests/ui/many_mistakes_source.rs:10:28
    |
 10 |     #[source(other, debug, "text", display)]
    |                            ^^^^^^
 
-error: only one of `debug` and `display` can be used
+error: only one of `debug`, `display` and `deref` can be used
   --> tests/ui/many_mistakes_source.rs:10:36
    |
 10 |     #[source(other, debug, "text", display)]
@@ -71,7 +71,7 @@ error: a source variant must have exactly one unnamed field
 11 |     Many(#[source] u32, #[source(debug)] u32),
    |     ^^^^
 
-error: expected one of `debug`, `display`, or `no_from`
+error: expected one of `debug`, `display`, `deref`, or `no_from`
   --> tests/ui/many_mistakes_source.rs:12:14
    |
 12 |     #[source(nofrom)]
@@ -95,7 +95,7 @@ error: `Read` has the same type, so one of them has to be marked with #[source(n
 18 |     Write(std::io::Error),
    |     ^^^^^^^^^^^^^^^^^^^^^
 
-error: expected one of `debug`, `display`, or `no_from`
+error: expected one of `debug`, `display`, `deref`, or `no_from`
   --> tests/ui/many_mistakes_source.rs:20:14
    |
 20 |     #[source(nofrom)]

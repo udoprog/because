@@ -19,6 +19,12 @@ enum Source {
     Debug(Opaque),
     #[source(display)]
     Display(std::vec::Vec<u32>),
+    #[source(deref)]
+    DerefPath(std::path::PathBuf),
+    #[source(deref)]
+    DerefError(Box<std::fmt::Error>),
+    #[source(deref)]
+    NoDeref(std::fmt::Error),
 }
 
 impl std::fmt::Debug for Source {

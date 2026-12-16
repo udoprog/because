@@ -21,6 +21,13 @@ enum Source {
     Attributes(Error),
     #[source(display, debug)]
     Both(u32),
+    #[source(deref, display)]
+    DerefDisplay(u64),
+    #[source(debug)]
+    #[source(deref)]
+    DebugDeref(u16),
+    #[source(deref, deref)]
+    Deref(Box<dyn std::error::Error>),
     #[source(debug = true, no_from(Error), "display", std::debug, debug display)]
     Invalid(Error),
     #[source(,)]

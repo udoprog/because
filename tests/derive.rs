@@ -1867,3 +1867,72 @@ fn boxed_trait_objects() {
     assert!(matches!(error.source, Some(OuterSource::SendSync(..))));
     check(error);
 }
+
+#[test]
+#[cfg(feature = "alloc")]
+fn deref_to_trait_object() {
+    use std::error::Error as StdError;
+    use std::ops::Deref;
+
+    /// Like `anyhow::Error`: dereferences to an error, but isn't one itself.
+    #[derive(Debug)]
+    struct Report(Box<dyn StdError + Send + Sync>);
+
+    impl Deref for Report {
+        type Target = dyn StdError + Send + Sync + 'static;
+
+        fn deref(&self) -> &Self::Target {
+            &*self.0
+        }
+    }
+
+    #[derive(because::Error)]
+    struct Outer {
+        message: OuterMessage,
+        source: Option<OuterSource>,
+    }
+
+    #[derive(because::Message)]
+    #[message("Outer")]
+    struct OuterMessage;
+
+    #[derive(Debug, because::Source)]
+    enum OuterSource {
+        #[source(deref)]
+        Report(Report),
+        #[source(deref, no_from)]
+        Boxed(Box<dyn StdError>),
+    }
+
+    fn inner() -> Error {
+        "x".parse::<u32>().context(Message::Unit).unwrap_err()
+    }
+
+    let error = fail(Report(Box::new(inner())))
+        .context(OuterMessage)
+        .unwrap_err();
+
+    assert!(matches!(error.source, Some(OuterSource::Report(..))));
+    assert_eq!(error.to_string(), "Outer");
+    assert_eq!(
+        format!("{error:#}"),
+        "Outer: Unit: invalid digit found in string"
+    );
+
+    let source = error.source().unwrap();
+    assert_eq!(
+        source.downcast_ref::<Error>().unwrap().message,
+        Message::Unit
+    );
+    let cause = source.source().unwrap();
+    assert!(cause.is::<ParseIntError>());
+    assert!(cause.source().is_none());
+
+    let error = fail(OuterSource::Boxed(Box::new(inner())))
+        .context(OuterMessage)
+        .unwrap_err();
+    assert_eq!(
+        format!("{error:#}"),
+        "Outer: Unit: invalid digit found in string"
+    );
+}
