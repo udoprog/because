@@ -490,6 +490,13 @@ pub fn derive_message(input: proc_macro::TokenStream) -> proc_macro::TokenStream
 /// (`#[source(debug, no_from)]`) or across separate attributes. Each option can
 /// appear at most once per variant.
 ///
+/// A type written as a qualified path which is resolved by an `impl` in another
+/// crate, such as `<u8 as core::str::FromStr>::Err`, fails with E0119, a
+/// conflict with `impl<T> From<T> for T`. The compiler doesn't look through the
+/// path when it checks for overlapping implementations. Name the type directly
+/// instead ([`ParseIntError`] here), adding the crate which defines it as a
+/// dependency if needed.
+///
 /// Generic parameters and `where` clauses are not supported.
 ///
 /// # Examples
@@ -614,6 +621,7 @@ pub fn derive_message(input: proc_macro::TokenStream) -> proc_macro::TokenStream
 /// [crate documentation]: https://docs.rs/because
 /// [`core::error::Error`]: https://doc.rust-lang.org/core/error/trait.Error.html
 /// [`Error::source`]: https://doc.rust-lang.org/core/error/trait.Error.html#method.source
+/// [`ParseIntError`]: https://doc.rust-lang.org/core/num/struct.ParseIntError.html
 #[proc_macro_derive(Source, attributes(source))]
 pub fn derive_source(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
     derive(input, source::expand)

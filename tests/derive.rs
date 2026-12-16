@@ -1410,6 +1410,50 @@ fn no_from() {
     assert!(error.source().unwrap().is::<ParseIntError>());
 }
 
+#[test]
+fn qualified_source_types() {
+    trait Device {
+        type Error;
+    }
+
+    struct Disk;
+
+    impl Device for Disk {
+        type Error = fmt::Error;
+    }
+
+    #[derive(because::Error)]
+    struct Error {
+        message: Message,
+        source: Option<Source>,
+    }
+
+    #[derive(because::Message)]
+    #[message("Failed")]
+    struct Message;
+
+    #[derive(Debug, because::Source)]
+    enum Source {
+        // Resolved by an `impl` in this crate, so it can be converted.
+        Disk(<Disk as Device>::Error),
+        // Resolved by an `impl` in `core`, so `From` would conflict.
+        #[source(no_from)]
+        Parse(<u8 as core::str::FromStr>::Err),
+    }
+
+    let error = fail(fmt::Error).context(Message).unwrap_err();
+    assert!(matches!(error.source, Some(Source::Disk(..))));
+    assert!(error.source().unwrap().is::<fmt::Error>());
+
+    let error = "x"
+        .parse::<u8>()
+        .map_err(Source::Parse)
+        .context(Message)
+        .unwrap_err();
+    assert!(matches!(error.source, Some(Source::Parse(..))));
+    assert!(error.source().unwrap().is::<ParseIntError>());
+}
+
 /// Options can be combined in any way, and the arguments of the attributes can
 /// come from a macro.
 #[test]

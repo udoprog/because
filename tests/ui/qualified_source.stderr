@@ -1,0 +1,12 @@
+error[E0119]: conflicting implementations of trait `From<Source>` for type `Source`
+ --> tests/ui/qualified_source.rs:5:9
+  |
+3 | #[derive(Debug, because::Source)]
+  |                 --------------- in this derive macro expansion
+4 | enum Source {
+5 |     Int(<u8 as core::str::FromStr>::Err),
+  |         ^
+  |
+  = note: conflicting implementation in crate `core`:
+          - impl<T> From<T> for T;
+  = note: this error originates in the derive macro `because::Source` (in Nightly builds, run with -Z macro-backtrace for more info)
