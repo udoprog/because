@@ -287,6 +287,11 @@ adapter! {
     DisplayError, display, Display
 }
 
+/// The causes of an error, from its source onwards.
+fn causes(error: &dyn Error) -> impl Iterator<Item = &(dyn Error + 'static)> {
+    core::iter::successors(error.source(), |cause| (*cause).source())
+}
+
 /// Displays an error followed by its causes, for `{:#}`.
 ///
 /// Everything is formatted with `{}`: an error which shows its own causes for
@@ -294,14 +299,76 @@ adapter! {
 pub fn chain(error: &dyn Error, f: &mut fmt::Formatter<'_>) -> fmt::Result {
     write!(f, "{error}")?;
 
-    let mut source = error.source();
-
-    while let Some(cause) = source {
+    for cause in causes(error) {
         write!(f, ": {cause}")?;
-        source = cause.source();
     }
 
     Ok(())
+}
+
+/// Reports an error and its causes, for `{:?}`, laid out like `anyhow` does.
+///
+/// The message comes first, as it is displayed. If there are causes, it's followed
+/// by a blank line, `Caused by:`, and every cause on a line of its own, indented by
+/// four spaces. With more than one cause, they are numbered from zero, right
+/// aligned in five columns. Further lines of a cause are indented to line up with
+/// its first one.
+pub fn report(error: &dyn Error, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    write!(f, "{error}")?;
+
+    let Some(first) = error.source() else {
+        return Ok(());
+    };
+
+    f.write_str("\n\nCaused by:")?;
+    let numbered = first.source().is_some();
+
+    for (n, cause) in causes(error).enumerate() {
+        f.write_char('\n')?;
+
+        let mut indented = Indented {
+            inner: f,
+            number: numbered.then_some(n),
+            started: false,
+        };
+
+        write!(indented, "{cause}")?;
+    }
+
+    Ok(())
+}
+
+/// Indents every line written to it, numbering the first one if asked to.
+struct Indented<'a, 'b> {
+    inner: &'a mut fmt::Formatter<'b>,
+    number: Option<usize>,
+    started: bool,
+}
+
+impl fmt::Write for Indented<'_, '_> {
+    fn write_str(&mut self, s: &str) -> fmt::Result {
+        for (i, line) in s.split('\n').enumerate() {
+            if !self.started {
+                self.started = true;
+
+                match self.number {
+                    Some(number) => write!(self.inner, "{number: >5}: ")?,
+                    None => self.inner.write_str("    ")?,
+                }
+            } else if i > 0 {
+                self.inner.write_char('\n')?;
+
+                match self.number {
+                    Some(_) => self.inner.write_str("       ")?,
+                    None => self.inner.write_str("    ")?,
+                }
+            }
+
+            self.inner.write_str(line)?;
+        }
+
+        Ok(())
+    }
 }
 
 /// A field which is displayed by a message.

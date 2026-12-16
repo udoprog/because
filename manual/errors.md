@@ -17,9 +17,13 @@ For your struct, `#[derive(because::Error)]` generates:
 
 * `core::fmt::Display` — delegates to the `message` field. With `{:#}`, every cause
   follows the message, separated by `: `.
-* `core::fmt::Debug` — formats the struct using the message's `Display` output
-  (quoted as a string) along with any other fields, so `Message` does not even
-  need to derive `Debug`.
+* `core::fmt::Debug` — `{:?}` reports the error like `anyhow` does: the message
+  as written, then, if there is a source, a blank line, `Caused by:` and every
+  cause on a line of its own, numbered when there is more than one. This is what
+  `.unwrap()`, `.expect()` and returning an error from `main` print. `{:#?}`
+  formats the struct instead, using the message's `Display` output (quoted as a
+  string) along with any other fields, so `Message` does not even need to derive
+  `Debug`.
 * `core::error::Error` — returns the underlying cause from `source()`, if one is
   present.
 * `From<Message>` — constructs an error with no source.

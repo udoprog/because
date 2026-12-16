@@ -195,6 +195,10 @@ pub(super) fn expand(
         #[automatically_derived]
         impl ::core::fmt::Debug for #ident {
             fn fmt(&self, #f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                if !#f.alternate() {
+                    return ::because::__private::report(self, #f);
+                }
+
                 #f.debug_struct(#name) #(#debug)* .finish()
             }
         }

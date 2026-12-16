@@ -160,4 +160,8 @@ fn print_error(error: &dyn std::error::Error) {
 }
 ```
 
+Its `Debug` output is already such a report, so `.unwrap()`, `.expect()` and
+`fn main() -> Result<(), Error>` print the message followed by a `Caused by:`
+list of its causes. `{:#?}` shows the fields of the error instead.
+
 [`because::Context`]: https://docs.rs/because/latest/because/trait.Context.html

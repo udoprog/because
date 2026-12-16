@@ -225,7 +225,19 @@
 //! ```
 //!
 //! As with [`anyhow`], `{:#}` prints the message and every cause, separated by
-//! `: `. `{}` only prints the message.
+//! `: `. `{}` only prints the message. `{:?}`, which is what `.unwrap()` and
+//! returning an error from `main` print, reports the message and then each
+//! cause on a line of its own:
+//!
+//! ```text
+//! Starting server
+//!
+//! Caused by:
+//!     0: Reading does/not/exist
+//!     1: No such file or directory (os error 2)
+//! ```
+//!
+//! `{:#?}` shows the fields of the error instead.
 //!
 //! <br>
 //!

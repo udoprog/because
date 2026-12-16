@@ -67,6 +67,11 @@ fn chain(error: &Error) -> Vec<String> {
         .collect()
 }
 
+/// Joins lines, to compare with multi-line output.
+fn lines(lines: &[&str]) -> String {
+    lines.join("\n")
+}
+
 fn fail<E>(error: E) -> Result<(), E> {
     Err(error)
 }
@@ -654,17 +659,164 @@ fn with_context_failure() {
 #[test]
 fn debug() {
     let error = Error::from(Message::Quote);
-    let message = Message::Quote.to_string();
+    assert_eq!(format!("{error:?}"), "It's a \"quote\"\n");
     assert_eq!(
-        format!("{error:?}"),
-        format!("Error {{ message: {message:?}, source: None }}")
+        format!("{error:#?}"),
+        lines(&[
+            "Error {",
+            "    message: \"It's a \\\"quote\\\"\\n\",",
+            "    source: None,",
+            "}",
+        ])
     );
 
     let error = fail(Opaque("a")).context(Message::Unit).unwrap_err();
     assert_eq!(
         format!("{error:?}"),
-        "Error { message: \"Unit\", source: Some(Opaque(Opaque(\"a\"))) }"
+        lines(&["Unit", "", "Caused by:", "    Opaque(\"a\")"])
     );
+    assert_eq!(
+        format!("{error:#?}"),
+        lines(&[
+            "Error {",
+            "    message: \"Unit\",",
+            "    source: Some(",
+            "        Opaque(",
+            "            Opaque(",
+            "                \"a\",",
+            "            ),",
+            "        ),",
+            "    ),",
+            "}",
+        ])
+    );
+}
+
+/// `{:?}` reports the message as written, then its causes, like `anyhow`.
+mod report {
+    use super::*;
+
+    #[derive(because::Error)]
+    struct Error {
+        message: Message,
+        #[cfg(feature = "alloc")]
+        source: Option<Box<Source>>,
+        #[cfg(not(feature = "alloc"))]
+        source: Option<Source>,
+    }
+
+    #[derive(because::Message)]
+    enum Message {
+        #[message("Line one\nline two")]
+        Lines,
+        #[cfg(feature = "alloc")]
+        #[message("Outer")]
+        Outer,
+    }
+
+    #[derive(Debug, because::Source)]
+    enum Source {
+        #[source(display)]
+        Text(&'static str),
+        #[cfg(feature = "alloc")]
+        Nested(Error),
+    }
+
+    #[test]
+    fn no_source() {
+        let error = Error::from(Message::Lines);
+        assert_eq!(format!("{error:?}"), "Line one\nline two");
+        assert_eq!(
+            format!("{error:#?}"),
+            lines(&[
+                "Error {",
+                "    message: \"Line one\\nline two\",",
+                "    source: None,",
+                "}",
+            ])
+        );
+    }
+
+    #[test]
+    fn one_cause() {
+        let error = fail("Cause one\ncause two")
+            .context(Message::Lines)
+            .unwrap_err();
+        assert_eq!(
+            format!("{error:?}"),
+            lines(&[
+                "Line one",
+                "line two",
+                "",
+                "Caused by:",
+                "    Cause one",
+                "    cause two",
+            ])
+        );
+        assert_eq!(
+            format!("{error:#?}"),
+            lines(&[
+                "Error {",
+                "    message: \"Line one\\nline two\",",
+                "    source: Some(",
+                "        Text(",
+                "            \"Cause one\\ncause two\",",
+                "        ),",
+                "    ),",
+                "}",
+            ])
+        );
+    }
+
+    #[test]
+    #[cfg(feature = "alloc")]
+    fn nested() {
+        let error = fail("Cause one\ncause two");
+        let error = error.context(Message::Lines);
+        let error = error.context(Message::Outer).unwrap_err();
+        assert_eq!(
+            format!("{error:?}"),
+            lines(&[
+                "Outer",
+                "",
+                "Caused by:",
+                "    0: Line one",
+                "       line two",
+                "    1: Cause one",
+                "       cause two",
+            ])
+        );
+        assert_eq!(
+            format!("{error:#?}"),
+            lines(&[
+                "Error {",
+                "    message: \"Outer\",",
+                "    source: Some(",
+                "        Nested(",
+                "            Error {",
+                "                message: \"Line one\\nline two\",",
+                "                source: Some(",
+                "                    Text(",
+                "                        \"Cause one\\ncause two\",",
+                "                    ),",
+                "                ),",
+                "            },",
+                "        ),",
+                "    ),",
+                "}",
+            ])
+        );
+    }
+
+    /// Every line of a cause is indented, even an empty one.
+    #[test]
+    fn empty_lines() {
+        let error = fail("\n").context(Message::Lines).unwrap_err();
+        assert_eq!(
+            format!("{error:?}"),
+            lines(&["Line one", "line two", "", "Caused by:", "    ", "    "])
+        );
+    }
 }
 
 #[test]
@@ -698,8 +850,18 @@ fn custom_fields() {
     assert_eq!(error.to_string(), "Failed 1");
     assert!(error.source().unwrap().is::<fmt::Error>());
     assert_eq!(
-        format!("{error:?}"),
-        "Failure { what: \"Failed 1\", why: Some(Fmt(Error)), source: 0 }"
+        format!("{error:#?}"),
+        lines(&[
+            "Failure {",
+            "    what: \"Failed 1\",",
+            "    why: Some(",
+            "        Fmt(",
+            "            Error,",
+            "        ),",
+            "    ),",
+            "    source: 0,",
+            "}",
+        ])
     );
 }
 
@@ -761,8 +923,18 @@ fn deprecated_types() {
     let error = fail(fmt::Error).context(Message).unwrap_err();
     assert!(error.source().unwrap().is::<fmt::Error>());
     assert_eq!(
-        format!("{error:?}"),
-        "Error { message: \"Failed\", source: Some(Fmt(Error)), old: Old }"
+        format!("{error:#?}"),
+        lines(&[
+            "Error {",
+            "    message: \"Failed\",",
+            "    source: Some(",
+            "        Fmt(",
+            "            Error,",
+            "        ),",
+            "    ),",
+            "    old: Old,",
+            "}",
+        ])
     );
 }
 
@@ -914,8 +1086,18 @@ fn types_from_macro() {
     assert!(error.source().unwrap().is::<fmt::Error>());
     assert_eq!(error.count, 0);
     assert_eq!(
-        format!("{error:?}"),
-        "Failure { what: \"Inner 1\", cause: Some(Fmt(Error)), count: 0 }"
+        format!("{error:#?}"),
+        lines(&[
+            "Failure {",
+            "    what: \"Inner 1\",",
+            "    cause: Some(",
+            "        Fmt(",
+            "            Error,",
+            "        ),",
+            "    ),",
+            "    count: 0,",
+            "}",
+        ])
     );
 
     let error = "x"
@@ -975,7 +1157,10 @@ fn without_source_field() {
     assert_eq!(error.to_string(), "Failed");
     assert_eq!(format!("{error:#}"), "Failed");
     assert!(error.source().is_none());
-    assert_eq!(format!("{error:?}"), "Error { message: \"Failed\" }");
+    assert_eq!(
+        format!("{error:#?}"),
+        lines(&["Error {", "    message: \"Failed\",", "}",])
+    );
 
     let error = Error::from(Message);
     assert_eq!(error.message.to_string(), "Failed");
@@ -1060,8 +1245,13 @@ mod boxed_message {
 
         let error = Error::from(Message::Quote);
         assert_eq!(
-            format!("{error:?}"),
-            "Error { message: \"It's a \\\"quote\\\"\", source: None }"
+            format!("{error:#?}"),
+            lines(&[
+                "Error {",
+                "    message: \"It's a \\\"quote\\\"\",",
+                "    source: None,",
+                "}",
+            ])
         );
     }
 
@@ -1147,7 +1337,10 @@ mod boxed_message {
 
         let error = None::<u32>.context(Custom("Failed")).unwrap_err();
         assert_eq!(error.to_string(), "Failed");
-        assert_eq!(format!("{error:?}"), "Error { message: \"Failed\" }");
+        assert_eq!(
+            format!("{error:#?}"),
+            lines(&["Error {", "    message: \"Failed\",", "}",])
+        );
     }
 
     #[test]
@@ -1531,8 +1724,18 @@ fn raw_identifiers() {
     assert_eq!(error.to_string(), "1");
     assert_eq!(error.r#fn, 0);
     assert_eq!(
-        format!("{error:?}"),
-        "Error { type: \"1\", move: Some(Fmt(Error)), fn: 0 }"
+        format!("{error:#?}"),
+        lines(&[
+            "Error {",
+            "    type: \"1\",",
+            "    move: Some(",
+            "        Fmt(",
+            "            Error,",
+            "        ),",
+            "    ),",
+            "    fn: 0,",
+            "}",
+        ])
     );
 
     let message = Message::Arguments { r#type: 1 };
@@ -1560,8 +1763,17 @@ fn raw_field_names() {
     assert_eq!(error.to_string(), "Failed");
     assert!(error.source().unwrap().is::<fmt::Error>());
     assert_eq!(
-        format!("{error:?}"),
-        "Error { message: \"Failed\", source: Some(Fmt(Error)) }"
+        format!("{error:#?}"),
+        lines(&[
+            "Error {",
+            "    message: \"Failed\",",
+            "    source: Some(",
+            "        Fmt(",
+            "            Error,",
+            "        ),",
+            "    ),",
+            "}",
+        ])
     );
 }
 

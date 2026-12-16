@@ -64,6 +64,13 @@ mod source;
 /// cause, separated by `: `, like `anyhow` does. Each of them is formatted with
 /// `{}`.
 ///
+/// `{:?}` is a report, which is what `.unwrap()`, `.expect()` and returning an
+/// error from `main` print. It's laid out like `anyhow` does: the message as it
+/// is displayed, then if there is a source, a blank line, `Caused by:`, and
+/// every cause formatted with `{}` on a line of its own, indented by four
+/// spaces. More than one cause are numbered from `0`. `{:#?}` formats the
+/// struct and its fields instead, with the message quoted as a string.
+///
 /// # Examples
 ///
 /// The fields are found by their names:
@@ -130,6 +137,64 @@ mod source;
 ///
 /// let error = Error::from(Message);
 /// assert_eq!(format!("{error:#}"), "Parsing port");
+/// ```
+///
+/// `{:?}` reports the message and its causes on lines of their own, and
+/// `{:#?}` shows the fields:
+///
+/// ```
+/// # use std::num::ParseIntError;
+/// #
+/// # use because::Context;
+/// #
+/// # #[derive(because::Error)]
+/// # struct Error {
+/// #     message: Message,
+/// #     source: Option<Source>,
+/// # }
+/// #
+/// # #[derive(because::Message)]
+/// # #[message("Parsing port")]
+/// # struct Message;
+/// #
+/// # #[derive(Debug, because::Source)]
+/// # enum Source {
+/// #     ParseInt(ParseIntError),
+/// # }
+/// #
+/// let error = "http".parse::<u16>().context(Message).unwrap_err();
+///
+/// assert_eq!(
+///     format!("{error:?}"),
+///     "Parsing port
+///
+/// Caused by:
+///     invalid digit found in string"
+/// );
+///
+/// assert_eq!(
+///     format!("{error:#?}"),
+///     r#"Error {
+///     message: "Parsing port",
+///     source: Some(
+///         ParseInt(
+///             ParseIntError {
+///                 kind: InvalidDigit,
+///             },
+///         ),
+///     ),
+/// }"#
+/// );
+/// ```
+///
+/// With more than one cause, they are numbered:
+///
+/// ```text
+/// Starting server
+///
+/// Caused by:
+///     0: Reading config.toml
+///     1: No such file or directory (os error 2)
 /// ```
 ///
 /// Boxing the source keeps the error small, and requires the `alloc` feature.

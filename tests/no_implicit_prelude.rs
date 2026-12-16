@@ -65,7 +65,7 @@ fn derives() {
         .with_context(|| Message::Named { value: 1 })
         .unwrap_err();
     ::core::assert_eq!(error.to_string(), "Named 1 2");
-    ::core::assert!(::std::format!("{error:?}").starts_with("Error {"));
+    ::core::assert!(::std::format!("{error:#?}").starts_with("Error {"));
 
     let error = None::<u32>.context(Message::Unit).unwrap_err();
     ::core::assert!(error.source().is_none());
