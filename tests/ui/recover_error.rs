@@ -89,3 +89,27 @@ fn main() {
     let _ = wrong_item::Error::Failed.source();
     let _ = boxed();
 }
+
+// An error with a message of its own and a mistake in it is still an error.
+mod leaf_source {
+    #[derive(because::Error)]
+    pub struct Error {
+        pub message: Message,
+        pub source: Option<Source>,
+    }
+
+    #[derive(because::Message)]
+    #[message("Failed")]
+    pub struct Message;
+
+    #[derive(Debug, because::Source)]
+    pub enum Source {
+        Leaf(super::wrong_item::Error),
+    }
+
+    pub fn context() -> Result<(), Error> {
+        use because::Context;
+
+        Err(super::wrong_item::Error::Failed).context(Message)
+    }
+}

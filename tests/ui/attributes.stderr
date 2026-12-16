@@ -46,11 +46,11 @@ error: missing a field named `message` or marked with #[message]
 22 | struct NoMessage {
    |        ^^^^^^^^^
 
-error: an error has to be a struct
-  --> tests/ui/attributes.rs:27:6
+error: an error can't be a union
+  --> tests/ui/attributes.rs:27:7
    |
-27 | enum NotStruct {}
-   |      ^^^^^^^^^
+27 | union NotStruct { a: u32 }
+   |       ^^^^^^^^^
 
 error: generic parameters are not supported
   --> tests/ui/attributes.rs:31:15

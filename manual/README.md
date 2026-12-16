@@ -35,7 +35,7 @@ fn read_port(path: &Path) -> Result<u16, Error> {
 ## Reference
 
 3. [The Error struct](errors.md): fields, boxing the source, extra data, errors
-   without a source, and keeping internals private.
+   without a source, errors to match on, and keeping internals private.
 4. [Writing messages](messages.md): best practices, format strings, unnamed and
    named fields, paths, and custom expressions.
 5. [Declaring sources](sources.md): standard errors, types that only implement

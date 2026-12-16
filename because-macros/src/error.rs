@@ -9,7 +9,7 @@ use syn::{
     Meta, PathArguments, Type, TypeParam,
 };
 
-use super::{ContextError, Ctxt, dummy};
+use super::{ContextError, Ctxt, dummy, leaf};
 
 struct Model<'a> {
     ident: &'a Ident,
@@ -48,6 +48,10 @@ pub(super) fn expand(
     input: &DeriveInput,
     tokens: &mut TokenStream,
 ) -> Result<(), ContextError> {
+    if leaf::is_leaf(input) {
+        return leaf::expand(cx, input, tokens);
+    }
+
     let model = parse(cx, input);
 
     if let Err(error) = cx.check() {
@@ -223,15 +227,7 @@ fn expand_dummy(model: &Model<'_>, tokens: &mut TokenStream) {
 
     let (_, ty_generics, _) = generics.split_for_impl();
 
-    tokens.extend(dummy::format(ident, generics, "Display"));
-    tokens.extend(dummy::format(ident, generics, "Debug"));
-    tokens.extend(dummy::implement(
-        Span::call_site(),
-        generics,
-        quote!(::core::error::Error for #ident #ty_generics),
-        TokenStream::new(),
-        TokenStream::new(),
-    ));
+    tokens.extend(dummy::error(ident, generics));
 
     let Ok(message) = message else {
         return;
@@ -350,9 +346,15 @@ fn parse<'a>(cx: &Ctxt, input: &'a DeriveInput) -> Model<'a> {
     let wrong_item = match &input.data {
         Data::Struct(data) => match &data.fields {
             Fields::Named(..) => None,
-            _ => Some(cx.error(ident, "an error must have named fields")),
+            _ => Some(cx.error(
+                ident,
+                "an error must have named fields, or a #[message(\"...\")] of its own",
+            )),
         },
-        _ => Some(cx.error(ident, "an error has to be a struct")),
+        data => {
+            let kind = super::kind(data);
+            Some(cx.error(ident, &format!("an error can't be a {kind}")))
+        }
     };
 
     let message = match (message, wrong_item) {

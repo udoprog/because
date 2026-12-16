@@ -1,4 +1,4 @@
-error: an error must have named fields
+error: an error must have named fields, or a #[message("...")] of its own
  --> tests/ui/wrong_item.rs:2:8
   |
 2 | struct Tuple(Message);

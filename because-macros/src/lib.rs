@@ -27,6 +27,7 @@ mod dummy;
 mod error;
 mod field;
 mod format;
+mod leaf;
 mod message;
 mod placeholder;
 mod source;
@@ -34,7 +35,8 @@ mod source;
 /// Derive the error struct itself. See the [crate documentation] and
 /// [manual](https://udoprog.github.io/because/#/manual/errors) for a walkthrough.
 ///
-/// Apply this to a struct with named fields:
+/// Apply this to a struct with named fields, or see [below] for an enum or a
+/// struct with a message of its own:
 ///
 /// * `message` holds what you were doing — any type implementing `Display`,
 ///   usually deriving [`Message`]. Mark it with `#[error(boxed)]` to store it as
@@ -342,6 +344,101 @@ mod source;
 /// assert_eq!(Error::from(Message).to_string(), "Not a multiple of four");
 /// ```
 ///
+/// # Errors with a message of their own
+///
+/// An enum with `#[message("...")]` on every variant, or a struct with one on
+/// itself, is an error which is its own message. It's for errors that callers
+/// `match` on and that have nothing underneath them. The messages are written as
+/// for [`Message`] (where thiserror has `#[error("...")]`), and there is no
+/// source, so `source()` always returns `None`.
+///
+/// The derive implements `Display`, `Debug` and [`core::error::Error`], so
+/// `Debug` isn't derived as well. `{}`, `{:#}` and `{:?}` display the message,
+/// and `{:#?}` shows the variant and its fields:
+///
+/// ```
+/// use std::error::Error as _;
+///
+/// #[derive(PartialEq, because::Error)]
+/// enum Invalid {
+///     #[message("Must be at least {min} characters")]
+///     TooShort { min: usize },
+///     #[message("An email is required")]
+///     EmailRequired,
+/// }
+///
+/// fn validate(password: &str) -> Result<(), Invalid> {
+///     if password.len() < 8 {
+///         return Err(Invalid::TooShort { min: 8 });
+///     }
+///
+///     Ok(())
+/// }
+///
+/// let error = validate("short").unwrap_err();
+/// assert!(error == Invalid::TooShort { min: 8 });
+/// assert_eq!(error.to_string(), "Must be at least 8 characters");
+/// assert_eq!(format!("{error:?}"), "Must be at least 8 characters");
+/// assert_eq!(format!("{error:#?}"), "TooShort {\n    min: 8,\n}");
+/// assert!(error.source().is_none());
+///
+/// assert_eq!(Invalid::EmailRequired.to_string(), "An email is required");
+/// ```
+///
+/// Such an error can be the source of another one:
+///
+/// ```
+/// use because::Context;
+///
+/// #[derive(because::Error)]
+/// #[message("Timed out after {seconds}s")]
+/// struct TimedOut {
+///     seconds: u64,
+/// }
+///
+/// #[derive(because::Error)]
+/// struct Error {
+///     message: Message,
+///     source: Option<Source>,
+/// }
+///
+/// #[derive(because::Message)]
+/// #[message("Connecting")]
+/// struct Message;
+///
+/// #[derive(Debug, because::Source)]
+/// enum Source {
+///     TimedOut(TimedOut),
+/// }
+///
+/// let error = Err::<(), _>(TimedOut { seconds: 3 }).context(Message).unwrap_err();
+/// assert_eq!(format!("{error:#}"), "Connecting: Timed out after 3s");
+/// ```
+///
+/// It has no source, so `#[source]` or a field called `source` is an error. So
+/// is a field called `message` in a struct with a message of its own:
+///
+/// ```compile_fail
+/// #[derive(because::Error)]
+/// enum Error {
+///     #[message("Reading config")]
+///     Reading { source: std::io::Error },
+/// }
+/// ```
+///
+/// It isn't a message, so it can't be given to [`Context`]:
+///
+/// ```compile_fail
+/// use because::Context;
+///
+/// #[derive(because::Error)]
+/// #[message("Closed")]
+/// struct Closed;
+///
+/// let _ = None::<u32>.context(Closed);
+/// ```
+///
+/// [below]: #errors-with-a-message-of-their-own
 /// [crate documentation]: https://docs.rs/because
 /// [`Context`]: https://docs.rs/because/latest/because/trait.Context.html
 /// [`core::error::Error`]: https://doc.rust-lang.org/core/error/trait.Error.html

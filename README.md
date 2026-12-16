@@ -277,6 +277,28 @@ assert_eq!(check(b"abc").unwrap_err().to_string(), "Expected 4 bytes, got 3");
 
 <br>
 
+## Errors to match on
+
+When callers `match` on what went wrong and there is no cause underneath,
+derive [`Error`] on an enum with a message on each variant. It's an error of
+its own, with no source, and can still be the source of another error:
+
+```rust
+#[derive(PartialEq, because::Error)]
+pub enum Invalid {
+    #[message("Must be at least {min} characters")]
+    TooShort { min: usize },
+    #[message("An email is required")]
+    EmailRequired,
+}
+
+let error = Invalid::TooShort { min: 8 };
+assert_eq!(error.to_string(), "Must be at least 8 characters");
+assert!(std::error::Error::source(&error).is_none());
+```
+
+<br>
+
 ## Causes that don't implement `Error`
 
 Some failure types only implement `Debug` or `Display`. Mark the variant

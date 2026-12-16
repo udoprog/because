@@ -1,8 +1,8 @@
-error: #[message] has to be on a field, not the struct
- --> tests/ui/misplaced_attributes.rs:2:1
+error: an error with a #[message("...")] of its own can't have a message field
+ --> tests/ui/misplaced_attributes.rs:4:5
   |
-2 | #[message("Failed")]
-  | ^^^^^^^^^^^^^^^^^^^^
+4 |     message: OnEnum,
+  |     ^^^^^^^
 
 error: #[source] has to be on a field, not the struct
  --> tests/ui/misplaced_attributes.rs:8:1

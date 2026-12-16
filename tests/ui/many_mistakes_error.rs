@@ -1,5 +1,5 @@
 #[derive(because::Error)]
-#[message("Failed")]
+// With #[message("...")] here, this would be an error with a message of its own.
 #[source]
 struct Error<T>
 where

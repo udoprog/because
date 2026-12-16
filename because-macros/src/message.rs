@@ -5,17 +5,26 @@ use syn::{Attribute, Data, DeriveInput, Fields, Generics};
 use super::format::{Arg, Format, Unresolved, Value};
 use super::{ContextError, Ctxt, dummy, field};
 
-struct Model<'a> {
-    ident: &'a Ident,
-    generics: &'a Generics,
-    arms: Vec<Arm<'a>>,
+pub(super) struct Model<'a> {
+    pub(super) ident: &'a Ident,
+    pub(super) generics: &'a Generics,
+    pub(super) arms: Vec<Arm<'a>>,
 }
 
 /// One of the variants, or all of a struct.
-struct Arm<'a> {
-    variant: Option<&'a Ident>,
-    fields: &'a Fields,
+pub(super) struct Arm<'a> {
+    pub(super) variant: Option<&'a Ident>,
+    pub(super) fields: &'a Fields,
     format: Format,
+}
+
+/// Which derive the message is parsed for.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Owner {
+    Message,
+    /// An error with a message of its own, where `#[error]` is the derive's
+    /// attribute.
+    Error,
 }
 
 pub(super) fn expand(
@@ -23,22 +32,16 @@ pub(super) fn expand(
     input: &DeriveInput,
     tokens: &mut TokenStream,
 ) -> Result<(), ContextError> {
-    let model = parse(cx, input);
+    let model = parse(cx, input, Owner::Message);
 
     if let Err(error) = cx.check() {
         expand_dummy(&model, tokens);
         return Err(error);
     }
 
-    let Model { ident, arms, .. } = model;
     let f = Ident::new("f", Span::mixed_site());
-
-    let body = if arms.is_empty() {
-        quote!(match *self {})
-    } else {
-        let arms = arms.iter().map(|arm| expand_arm(&f, arm));
-        quote!(match self { #(#arms)* })
-    };
+    let ident = model.ident;
+    let body = display(&f, &model.arms);
 
     tokens.extend(quote! {
         #[automatically_derived]
@@ -62,16 +65,20 @@ fn expand_dummy(model: &Model<'_>, tokens: &mut TokenStream) {
     tokens.extend(dummy::format(ident, generics, "Display"));
 }
 
+/// The body of `Display::fmt`, which writes to `f`.
+pub(super) fn display(f: &Ident, arms: &[Arm<'_>]) -> TokenStream {
+    if arms.is_empty() {
+        return quote!(match *self {});
+    }
+
+    let arms = arms.iter().map(|arm| expand_arm(f, arm));
+    quote!(match self { #(#arms)* })
+}
+
 fn expand_arm(f: &Ident, arm: &Arm<'_>) -> TokenStream {
     let Format { string, args } = &arm.format;
 
-    let path = match arm.variant {
-        Some(name) => quote!(Self::#name),
-        None => quote!(Self),
-    };
-
-    let members = arm.fields.members();
-    let bindings = (0..arm.fields.len()).map(|index| field::binding(index, Span::mixed_site()));
+    let pattern = arm.pattern();
 
     let args = args.iter().map(|Arg { name, value }| {
         let name = name.iter();
@@ -95,10 +102,25 @@ fn expand_arm(f: &Ident, arm: &Arm<'_>) -> TokenStream {
         quote!(#(#name =)* #value)
     });
 
-    quote!(#path { #(#members: #bindings),* } => ::core::write!(#f, #string #(, #args)*),)
+    quote!(#pattern => ::core::write!(#f, #string #(, #args)*),)
 }
 
-fn parse<'a>(cx: &Ctxt, input: &'a DeriveInput) -> Model<'a> {
+impl Arm<'_> {
+    /// A pattern which binds every field to its [`field::binding`].
+    pub(super) fn pattern(&self) -> TokenStream {
+        let path = match self.variant {
+            Some(name) => quote!(Self::#name),
+            None => quote!(Self),
+        };
+
+        let members = self.fields.members();
+        let bindings =
+            (0..self.fields.len()).map(|index| field::binding(index, Span::mixed_site()));
+        quote!(#path { #(#members: #bindings),* })
+    }
+}
+
+pub(super) fn parse<'a>(cx: &Ctxt, input: &'a DeriveInput, owner: Owner) -> Model<'a> {
     let ident = &input.ident;
     let mut arms = Vec::new();
 
@@ -106,7 +128,7 @@ fn parse<'a>(cx: &Ctxt, input: &'a DeriveInput) -> Model<'a> {
     // more variants.
     match &input.data {
         Data::Struct(data) => {
-            if let Ok(format) = parse_format(cx, ident, &input.attrs, &data.fields) {
+            if let Ok(format) = parse_format(cx, owner, ident, &input.attrs, &data.fields) {
                 arms.push(Arm {
                     variant: None,
                     fields: &data.fields,
@@ -120,7 +142,8 @@ fn parse<'a>(cx: &Ctxt, input: &'a DeriveInput) -> Model<'a> {
             }
 
             for variant in &data.variants {
-                let format = parse_format(cx, &variant.ident, &variant.attrs, &variant.fields);
+                let format =
+                    parse_format(cx, owner, &variant.ident, &variant.attrs, &variant.fields);
 
                 if let Ok(format) = format {
                     arms.push(Arm {
@@ -147,6 +170,7 @@ fn parse<'a>(cx: &Ctxt, input: &'a DeriveInput) -> Model<'a> {
 /// The format of the variant or struct called `name`.
 fn parse_format(
     cx: &Ctxt,
+    owner: Owner,
     name: &Ident,
     attrs: &[Attribute],
     fields: &Fields,
@@ -163,11 +187,19 @@ fn parse_format(
         }
     }
 
-    match (format, misplaced) {
-        (Some(format), _) => format?.resolve(cx, fields),
+    // As in thiserror, which isn't how it's written here.
+    let error = super::attributes(attrs, "error").next();
+    let error = error.filter(|_| owner == Owner::Error);
+
+    match (format, misplaced, error) {
+        (Some(format), _, _) => format?.resolve(cx, fields),
         // It isn't missing, but in the wrong place.
-        (None, Some(error)) => Err(error),
-        (None, None) => Err(cx.error(name, "missing #[message(\"...\")] attribute")),
+        (None, Some(error), _) => Err(error),
+        (None, None, Some(attr)) => Err(cx.error(
+            attr,
+            "the message is written as #[message(\"...\")], not with #[error]",
+        )),
+        (None, None, None) => Err(cx.error(name, "missing #[message(\"...\")] attribute")),
     }
 }
 

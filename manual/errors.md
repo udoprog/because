@@ -1,7 +1,8 @@
 # The Error struct
 
 `#[derive(because::Error)]` turns a struct with named fields into your error
-type.
+type. An enum, or a struct with a message of its own, is an error without a
+source, which is described [below](#errors-with-a-message-of-their-own).
 
 ```rust
 #[derive(because::Error)]
@@ -172,9 +173,56 @@ impl Error {
 This lets you expose targeted inspection methods to callers without making
 `Message` or `Source` public.
 
+## Errors with a message of their own
+
+Some errors have nothing underneath them, and callers `match` on them, such as
+the reasons a request is invalid. Derive `Error` on an enum with
+`#[message("...")]` on every variant, or on a struct with one on itself:
+
+```rust
+#[derive(PartialEq, because::Error)]
+pub enum Invalid {
+    #[message("Must be at least {min} characters")]
+    TooShort { min: usize },
+    #[message("An email is required")]
+    EmailRequired,
+}
+
+#[derive(because::Error)]
+#[message("Timed out after {seconds}s")]
+pub struct TimedOut {
+    seconds: u64,
+}
+
+fn validate(password: &str) -> Result<(), Invalid> {
+    if password.len() < 8 {
+        return Err(Invalid::TooShort { min: 8 });
+    }
+
+    Ok(())
+}
+```
+
+The messages are written as in [a message](messages.md), where `thiserror` has
+`#[error("...")]`. Such an error is its own message, and has no source:
+
+* `core::fmt::Display` — the message. `{:#}` is the same, since there are no
+  causes.
+* `core::fmt::Debug` — `{:?}` is the message too, as in a report without causes,
+  and `{:#?}` shows the variant and its fields like a derived `Debug` would. Don't
+  derive `Debug` as well.
+* `core::error::Error` — `source()` always returns `None`.
+
+It can be [the source of another error](sources.md), so a variant such as
+`Invalid(Invalid)` in your `Source` wraps it like any other cause. It isn't a
+message, though, so it can't be given to `.context(...)`.
+
+Since there is no source, `#[source]` and fields called `source` are errors. A
+struct with a message of its own can't have a field called `message` either.
+
 ## Constraints
 
-* The struct must have named fields.
+* The struct must have named fields, unless it has a message of its own.
 * Generic parameters and `where` clauses are not supported.
 * Field default values are not supported.
 * `#[message]` and `#[source]` take no arguments and can each be used on at most

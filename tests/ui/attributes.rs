@@ -24,7 +24,7 @@ struct NoMessage {
 }
 
 #[derive(because::Error)]
-enum NotStruct {}
+union NotStruct { a: u32 }
 
 #[derive(because::Message)]
 #[message("{0}")]

@@ -1936,3 +1936,192 @@ fn deref_to_trait_object() {
         "Outer: Unit: invalid digit found in string"
     );
 }
+
+/// Errors with a message of their own, which have no source.
+mod leaf {
+    use std::error::Error as _;
+
+    use because::Context;
+
+    use super::{fail, lines};
+
+    #[derive(Clone, PartialEq, because::Error)]
+    #[non_exhaustive]
+    enum Invalid {
+        /// Documented, like any other variant.
+        #[message("Must be at least {min} characters.")]
+        PasswordTooShort { min: usize },
+        #[message("An email is required.")]
+        EmailRequired,
+        #[message("{0} is already taken")]
+        Conflict(&'static str),
+        #[message("Expected {0} to {1}, but got {2:?}")]
+        Range(u32, u32, Option<u32>),
+        #[message("Line one\nline two")]
+        Lines,
+    }
+
+    #[derive(because::Error)]
+    #[message("Timed out after {seconds}s")]
+    struct TimedOut {
+        seconds: u64,
+    }
+
+    #[derive(because::Error)]
+    #[message("Closed")]
+    struct Closed;
+
+    #[derive(because::Error)]
+    #[message("Retrying {0} ({1} left)")]
+    struct Retrying(&'static str, u32);
+
+    #[derive(because::Error)]
+    enum Never {}
+
+    #[derive(because::Error)]
+    struct Error {
+        message: Message,
+        source: Option<Source>,
+    }
+
+    #[derive(because::Message)]
+    #[message("Signing up")]
+    struct Message;
+
+    #[derive(Debug, because::Source)]
+    enum Source {
+        Invalid(Invalid),
+        TimedOut(TimedOut),
+    }
+
+    #[test]
+    fn display() {
+        let error = Invalid::PasswordTooShort { min: 8 };
+        assert_eq!(error.to_string(), "Must be at least 8 characters.");
+        assert_eq!(format!("{error:#}"), "Must be at least 8 characters.");
+        assert_eq!(Invalid::EmailRequired.to_string(), "An email is required.");
+        assert_eq!(Invalid::Conflict("bob").to_string(), "bob is already taken");
+
+        let error = Invalid::Range(1, 4, Some(5));
+        assert_eq!(error.to_string(), "Expected 1 to 4, but got Some(5)");
+
+        assert_eq!(TimedOut { seconds: 3 }.to_string(), "Timed out after 3s");
+        assert_eq!(Closed.to_string(), "Closed");
+        assert_eq!(Retrying("a", 2).to_string(), "Retrying a (2 left)");
+    }
+
+    #[test]
+    fn debug() {
+        let error = Invalid::PasswordTooShort { min: 8 };
+        assert_eq!(format!("{error:?}"), "Must be at least 8 characters.");
+        assert_eq!(format!("{:?}", Invalid::Lines), "Line one\nline two");
+        assert_eq!(format!("{Closed:?}"), "Closed");
+
+        assert_eq!(
+            format!("{error:#?}"),
+            lines(&["PasswordTooShort {", "    min: 8,", "}"])
+        );
+
+        assert_eq!(format!("{:#?}", Invalid::EmailRequired), "EmailRequired");
+
+        assert_eq!(
+            format!("{:#?}", Invalid::Conflict("bob")),
+            lines(&["Conflict(", "    \"bob\",", ")"])
+        );
+
+        assert_eq!(
+            format!("{:#?}", Invalid::Range(1, 4, None)),
+            lines(&["Range(", "    1,", "    4,", "    None,", ")"])
+        );
+
+        assert_eq!(
+            format!("{:#?}", TimedOut { seconds: 3 }),
+            lines(&["TimedOut {", "    seconds: 3,", "}"])
+        );
+
+        assert_eq!(format!("{Closed:#?}"), "Closed");
+
+        assert_eq!(
+            format!("{:#?}", Retrying("a", 2)),
+            lines(&["Retrying(", "    \"a\",", "    2,", ")"])
+        );
+    }
+
+    #[test]
+    fn no_source() {
+        assert!(Invalid::EmailRequired.source().is_none());
+        assert!(TimedOut { seconds: 3 }.source().is_none());
+        assert!(Closed.source().is_none());
+
+        fn check<T: std::error::Error + Send + Sync + 'static>() {}
+        check::<Invalid>();
+        check::<Never>();
+    }
+
+    #[test]
+    fn matched() {
+        fn validate(password: &str) -> Result<(), Invalid> {
+            if password.len() < 8 {
+                return Err(Invalid::PasswordTooShort { min: 8 });
+            }
+
+            Ok(())
+        }
+
+        assert!(validate("long enough").is_ok());
+
+        let error = validate("short").unwrap_err();
+        assert!(matches!(error, Invalid::PasswordTooShort { min: 8 }));
+        assert!(error == Invalid::PasswordTooShort { min: 8 });
+    }
+
+    #[test]
+    fn as_source() {
+        let error = fail(Invalid::Conflict("bob")).context(Message).unwrap_err();
+        assert!(matches!(
+            error.source,
+            Some(Source::Invalid(Invalid::Conflict("bob")))
+        ));
+
+        let source = error.source().unwrap();
+        assert_eq!(
+            source.downcast_ref::<Invalid>(),
+            Some(&Invalid::Conflict("bob"))
+        );
+        assert!(source.source().is_none());
+
+        assert_eq!(format!("{error:#}"), "Signing up: bob is already taken");
+
+        assert_eq!(
+            format!("{error:?}"),
+            lines(&["Signing up", "", "Caused by:", "    bob is already taken"])
+        );
+
+        let error = fail(TimedOut { seconds: 3 }).context(Message).unwrap_err();
+        assert_eq!(format!("{error:#}"), "Signing up: Timed out after 3s");
+
+        assert_eq!(
+            format!("{error:#?}"),
+            lines(&[
+                "Error {",
+                "    message: \"Signing up\",",
+                "    source: Some(",
+                "        TimedOut(",
+                "            TimedOut {",
+                "                seconds: 3,",
+                "            },",
+                "        ),",
+                "    ),",
+                "}",
+            ])
+        );
+    }
+
+    #[cfg(feature = "alloc")]
+    #[test]
+    fn boxed() {
+        let error: Box<dyn std::error::Error> = Box::new(Invalid::EmailRequired);
+        assert_eq!(error.to_string(), "An email is required.");
+        assert!(error.is::<Invalid>());
+    }
+}

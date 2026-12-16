@@ -82,17 +82,11 @@ error: #[error] has to be on the message, not the struct
 52 | #[error(boxed)]
    | ^^^^^^^^^^^^^^^
 
-error: #[error] has to be on the message, not the enum
+error: #[error] can't be used on an error with a #[message("...")] of its own
   --> tests/ui/boxed_message_options.rs:58:1
    |
 58 | #[error(boxed)]
    | ^^^^^^^^^^^^^^^
-
-error: an error has to be a struct
-  --> tests/ui/boxed_message_options.rs:59:6
-   |
-59 | enum OnEnum {}
-   |      ^^^^^^
 
 error: #[error(boxed)] has to be on the message
   --> tests/ui/boxed_message_options.rs:64:5

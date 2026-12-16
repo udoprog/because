@@ -1,0 +1,83 @@
+error: missing #[message("...")] attribute
+ --> tests/ui/leaf_error.rs:5:5
+  |
+5 |     Missing,
+  |     ^^^^^^^
+
+error: the message is written as #[message("...")], not with #[error]
+  --> tests/ui/leaf_error.rs:10:5
+   |
+10 |     #[error("Reading")]
+   |     ^^^^^^^^^^^^^^^^^^^
+
+error: #[error] can't be used on an error with a #[message("...")] of its own
+  --> tests/ui/leaf_error.rs:13:5
+   |
+13 |     #[error("Writing")]
+   |     ^^^^^^^^^^^^^^^^^^^
+
+error: #[error] can't be used on an error with a #[message("...")] of its own
+  --> tests/ui/leaf_error.rs:18:1
+   |
+18 | #[error(boxed)]
+   | ^^^^^^^^^^^^^^^
+
+error: #[error] can't be used on an error with a #[message("...")] of its own
+  --> tests/ui/leaf_error.rs:21:13
+   |
+21 |     Reading(#[error(boxed)] Box<u32>),
+   |             ^^^^^^^^^^^^^^^
+
+error: an error with a #[message("...")] of its own can't have a message field
+  --> tests/ui/leaf_error.rs:27:5
+   |
+27 |     message: Message,
+   |     ^^^^^^^
+
+error: an error with a #[message("...")] of its own can't have a source
+  --> tests/ui/leaf_error.rs:33:5
+   |
+33 |     source: Option<std::fmt::Error>,
+   |     ^^^^^^
+
+error: #[message] has to be on the variant or struct, not a field
+  --> tests/ui/leaf_error.rs:42:5
+   |
+42 |     #[message]
+   |     ^^^^^^^^^^
+
+error: an error with a #[message("...")] of its own can't have a source
+  --> tests/ui/leaf_error.rs:38:1
+   |
+38 | #[source]
+   | ^^^^^^^^^
+
+error: an error with a #[message("...")] of its own can't have a source
+  --> tests/ui/leaf_error.rs:40:5
+   |
+40 |     #[source]
+   |     ^^^^^^^^^
+
+error: an error with a #[message("...")] of its own can't have a source
+  --> tests/ui/leaf_error.rs:49:5
+   |
+49 |     #[source]
+   |     ^^^^^^^^^
+
+error: an error with a #[message("...")] of its own can't have a source
+  --> tests/ui/leaf_error.rs:52:13
+   |
+52 |     Writing(#[source] std::fmt::Error),
+   |             ^^^^^^^^^
+
+error: an error with a #[message("...")] of its own can't have a source
+  --> tests/ui/leaf_error.rs:54:15
+   |
+54 |     Parsing { source: std::fmt::Error },
+   |               ^^^^^^
+
+error: expected a format string, as in #[message("...")]
+  --> tests/ui/leaf_error.rs:60:1
+   |
+60 | #[message]
+   | ^^^^^^^^^^

@@ -56,6 +56,23 @@ pub(super) fn format(ident: &Ident, generics: &Generics, name: &str) -> TokenStr
     )
 }
 
+/// Implementations of `Display`, `Debug` and `Error`.
+pub(super) fn error(ident: &Ident, generics: &Generics) -> TokenStream {
+    let (_, ty_generics, _) = generics.split_for_impl();
+    let mut tokens = format(ident, generics, "Display");
+    tokens.extend(format(ident, generics, "Debug"));
+
+    tokens.extend(implement(
+        Span::call_site(),
+        generics,
+        quote!(::core::error::Error for #ident #ty_generics),
+        TokenStream::new(),
+        TokenStream::new(),
+    ));
+
+    tokens
+}
+
 /// An implementation of `From<#ty>`.
 pub(super) fn from(ident: &Ident, generics: &Generics, ty: &Type) -> TokenStream {
     let (_, ty_generics, _) = generics.split_for_impl();
