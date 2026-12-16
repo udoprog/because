@@ -1,6 +1,6 @@
 [package]
 name = "because"
-version = "0.2.2"
+version = "0.2.3"
 authors = ["John-John Tedro <udoprog@tedro.se>"]
 edition = "2024"
 rust-version = "1.85"
@@ -26,7 +26,7 @@ std = ["alloc"]
 alloc = []
 
 [dependencies]
-because-macros = { version = "=0.2.2", path = "because-macros" }
+because-macros = { version = "=0.2.3", path = "because-macros" }
 
 [dev-dependencies]
 trybuild = "1.0.116"
