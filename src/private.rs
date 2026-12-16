@@ -181,17 +181,28 @@ where
 }
 
 /// A cause which is an error itself.
+///
+/// `K` tells apart the ways a cause can be one, and is inferred where it's used.
+/// One trait for both would have impls which may overlap, since `Box<dyn Error>`
+/// could implement `Error` in the future.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not an error",
     label = "doesn't implement `Error`",
     note = "use `#[source(debug)]` or `#[source(display)]` on the variant to report it using `Debug` or `Display` instead"
 )]
-pub trait AsError {
+pub trait AsError<K> {
     fn as_error(&self) -> &(dyn Error + 'static);
 }
 
+/// A cause which implements `Error`.
+pub enum IsError {}
+
+/// A boxed `dyn Error`. `Box<T>` only implements `Error` for sized `T`.
+#[cfg(feature = "alloc")]
+pub enum BoxedError {}
+
 #[diagnostic::do_not_recommend]
-impl<T> AsError for T
+impl<T> AsError<IsError> for T
 where
     T: Error + 'static,
 {
@@ -200,6 +211,24 @@ where
         self
     }
 }
+
+#[cfg(feature = "alloc")]
+macro_rules! boxed {
+    ($($ty:ty),* $(,)?) => {
+        $(
+            #[diagnostic::do_not_recommend]
+            impl AsError<BoxedError> for Box<$ty> {
+                #[inline]
+                fn as_error(&self) -> &(dyn Error + 'static) {
+                    &**self
+                }
+            }
+        )*
+    };
+}
+
+#[cfg(feature = "alloc")]
+boxed!(dyn Error, dyn Error + Send, dyn Error + Send + Sync);
 
 macro_rules! adapter {
     ($(#[$meta:meta])* $name:ident, $as:ident, $trait:ident) => {

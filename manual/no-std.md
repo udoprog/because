@@ -6,7 +6,8 @@
   `Cow<'_, Path>`, and smart pointers to them in `#[derive(because::Message)]`.
   Enables `alloc`.
 * **`alloc`** — enables storing the source as `Option<Box<Source>>` to keep
-  the size of `Error` small on the stack.
+  the size of `Error` small on the stack, and `Box<dyn Error>` variants in a
+  source.
 
 ## With `alloc`, without `std`
 

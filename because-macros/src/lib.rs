@@ -478,8 +478,9 @@ pub fn derive_message(input: proc_macro::TokenStream) -> proc_macro::TokenStream
 /// derive implements `From<T>` for each variant so `.context(...)` can convert
 /// errors into your `Source` automatically.
 ///
-/// By default, each wrapped type must implement [`core::error::Error`]. You can
-/// customize a variant with `#[source(...)]`:
+/// By default, each wrapped type must implement [`core::error::Error`], or be a
+/// `Box<dyn Error>` (also with `+ Send` or `+ Send + Sync`). You can customize a
+/// variant with `#[source(...)]`:
 ///
 /// * `#[source(debug)]` reports the value via `Debug`.
 /// * `#[source(display)]` reports the value via `Display`.
@@ -545,6 +546,40 @@ pub fn derive_message(input: proc_macro::TokenStream) -> proc_macro::TokenStream
 ///
 /// let error = parse("10", "big").unwrap_err();
 /// assert!(error.source().unwrap().is::<ParseFloatError>());
+/// ```
+///
+/// A boxed `dyn Error`, such as one supplied by a caller, is a source as it is.
+/// [`Error::source`] returns the boxed error, so it can still be downcast and
+/// its own causes are kept:
+///
+/// ```
+/// use std::error::Error as _;
+/// use std::num::ParseIntError;
+///
+/// use because::Context;
+///
+/// #[derive(because::Error)]
+/// struct Error {
+///     message: Message,
+///     source: Option<Source>,
+/// }
+///
+/// #[derive(because::Message)]
+/// #[message("Loading key")]
+/// struct Message;
+///
+/// #[derive(Debug, because::Source)]
+/// enum Source {
+///     Other(Box<dyn std::error::Error + Send + Sync>),
+/// }
+///
+/// fn load() -> Result<u32, Box<dyn std::error::Error + Send + Sync>> {
+///     Ok("x".parse::<u32>()?)
+/// }
+///
+/// let error = load().context(Message).unwrap_err();
+/// assert!(error.source().unwrap().is::<ParseIntError>());
+/// assert_eq!(format!("{error:#}"), "Loading key: invalid digit found in string");
 /// ```
 ///
 /// Causes which don't implement [`core::error::Error`] use `debug` or `display`:

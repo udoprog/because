@@ -33,6 +33,22 @@ let parse_err = source.downcast_ref::<ParseIntError>().unwrap();
 assert_eq!(parse_err.kind(), &IntErrorKind::PosOverflow);
 ```
 
+## Boxed errors
+
+A cause supplied from elsewhere, such as by a caller of your library, is often
+a `Box<dyn Error>`. It can be a variant as it is, also with `+ Send` or
+`+ Send + Sync`:
+
+```rust
+#[derive(Debug, because::Source)]
+enum Source {
+    Other(Box<dyn std::error::Error + Send + Sync>),
+}
+```
+
+`Error::source()` returns the boxed error itself, so it can be downcast to its
+original type, and its own causes are part of the chain.
+
 ## Types that don't implement `Error`
 
 Sometimes a library fails with a type that only implements `Debug` or `Display`

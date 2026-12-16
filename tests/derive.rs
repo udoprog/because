@@ -1593,3 +1593,65 @@ fn disabled_variants() {
     assert_eq!(error.to_string(), "Failed");
     assert!(error.source().unwrap().is::<fmt::Error>());
 }
+
+#[test]
+#[cfg(feature = "alloc")]
+fn boxed_trait_objects() {
+    use std::error::Error as StdError;
+
+    #[derive(because::Error)]
+    struct Outer {
+        message: OuterMessage,
+        source: Option<OuterSource>,
+    }
+
+    #[derive(because::Message)]
+    #[message("Outer")]
+    struct OuterMessage;
+
+    #[derive(Debug, because::Source)]
+    enum OuterSource {
+        Plain(Box<dyn StdError>),
+        Send(Box<dyn StdError + Send>),
+        SendSync(Box<dyn StdError + Send + Sync>),
+    }
+
+    fn inner() -> Error {
+        "x".parse::<u32>().context(Message::Unit).unwrap_err()
+    }
+
+    fn check(error: Outer) {
+        assert_eq!(
+            format!("{error:#}"),
+            "Outer: Unit: invalid digit found in string"
+        );
+
+        let source = error.source().unwrap();
+        assert_eq!(
+            source.downcast_ref::<Error>().unwrap().message,
+            Message::Unit
+        );
+        assert!(source.source().unwrap().is::<ParseIntError>());
+    }
+
+    check(
+        fail(Box::new(inner()) as Box<dyn StdError>)
+            .context(OuterMessage)
+            .unwrap_err(),
+    );
+    check(
+        fail(Box::new(inner()) as Box<dyn StdError + Send>)
+            .context(OuterMessage)
+            .unwrap_err(),
+    );
+
+    fn question_mark() -> Result<(), Outer> {
+        let result: Result<(), Box<dyn StdError + Send + Sync>> = Err(inner().into());
+        result.context(OuterMessage)?;
+        Ok(())
+    }
+
+    let error = question_mark().unwrap_err();
+    assert!(matches!(error.source, Some(OuterSource::SendSync(..))));
+    check(error);
+}

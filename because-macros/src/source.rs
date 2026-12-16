@@ -81,7 +81,7 @@ pub(super) fn expand(
     } else {
         let arms = variants.iter().map(|Variant { name, ty, options }| {
             let as_error = match options.kind {
-                Kind::Error => quote!(<#ty as ::because::__private::AsError>::as_error),
+                Kind::Error => quote!(<#ty as ::because::__private::AsError<_>>::as_error),
                 Kind::Debug => quote!(::because::__private::debug::<#ty>),
                 Kind::Display => quote!(::because::__private::display::<#ty>),
             };

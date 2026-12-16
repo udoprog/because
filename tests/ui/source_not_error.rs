@@ -14,6 +14,7 @@ struct Opaque;
 enum Source {
     Text(String),
     Path(std::vec::Vec<u8>),
+    Sync(Box<dyn std::error::Error + Sync>),
     #[source(debug)]
     Debug(Opaque),
     #[source(display)]
